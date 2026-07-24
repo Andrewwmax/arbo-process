@@ -1,0 +1,124 @@
+"""
+Módulo de Cálculo da Métrica Espacial (ME_p).
+
+Implementa a fórmula matemática contínua da Etapa 3:
+ME_p = (w_1 * Norm(L_c) + w_2 * Norm(D_p) + w_3 * Norm(D_re)) * prod(C_i) * 100
+"""
+
+from typing import List
+from pathlib import Path
+import geopandas as gpd
+import numpy as np
+from scipy.spatial import cKDTree
+from src.config import (
+    WEIGHT_SIDEWALK_WIDTH,
+    WEIGHT_POST_DISTANCE,
+    WEIGHT_POWERLINE_DIST,
+    LIMIAR_MIN_CALCADA,
+    LIMIAR_IDEAL_CALCADA,
+    LIMIAR_MIN_POSTE,
+    LIMIAR_IDEAL_POSTE,
+    LIMIAR_MIN_FIACAO,
+    LIMIAR_IDEAL_FIACAO,
+    validate_weights,
+    get_output_dir,
+)
+from src.logs.the_logger import get_app_logger
+
+logger = get_app_logger()
+
+
+def normalize_linear(value: float, min_threshold: float, ideal_threshold: float) -> float:
+    """
+    Realiza a normalização linear de um parâmetro contínuo entre 0.0 e 1.0.
+    - Se value <= min_threshold -> 0.0
+    - Se value >= ideal_threshold -> 1.0
+    """
+    if value <= min_threshold:
+        return 0.0
+    if value >= ideal_threshold:
+        return 1.0
+    return (value - min_threshold) / (ideal_threshold - min_threshold)
+
+
+def calculate_spatial_metric_value(
+    l_c: float,
+    d_p: float,
+    d_re: float,
+    collisions: List[int],
+) -> float:
+    """
+    Calcula a nota da Métrica Espacial (ME_p) de 0 a 100 para um ponto/centroide de cova.
+    """
+    validate_weights()
+    
+    collision_operator = 1
+    for c in collisions:
+        if c == 0:
+            collision_operator = 0
+            break
+            
+    if collision_operator == 0:
+        return 0.0
+        
+    norm_lc = normalize_linear(l_c, LIMIAR_MIN_CALCADA, LIMIAR_IDEAL_CALCADA)
+    norm_dp = normalize_linear(d_p, LIMIAR_MIN_POSTE, LIMIAR_IDEAL_POSTE)
+    norm_dre = normalize_linear(d_re, LIMIAR_MIN_FIACAO, LIMIAR_IDEAL_FIACAO)
+    
+    weighted_score = (
+        WEIGHT_SIDEWALK_WIDTH * norm_lc +
+        WEIGHT_POST_DISTANCE * norm_dp +
+        WEIGHT_POWERLINE_DIST * norm_dre
+    )
+    
+    final_score = round(weighted_score * 100.0, 2)
+    return final_score
+
+
+def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame) -> np.ndarray:
+    """
+    Calcula a distância euclidiana para a feição mais próxima utilizando cKDTree para alta performance.
+    Sporta geometrias de ponto, linha, polígono e geometrias multipartes (MultiPoint, MultiLineString, MultiPolygon).
+    """
+    if target_gdf is None or target_gdf.empty:
+        return np.full(len(points_gdf), 9999.0)
+        
+    pts_coords = np.array([(geom.x, geom.y) for geom in points_gdf.geometry])
+    
+    target_pts = []
+    for geom in target_gdf.geometry:
+        if geom is None or geom.is_empty:
+            continue
+            
+        if hasattr(geom, "geoms"):  # Geometria multiparte
+            for sub_geom in geom.geoms:
+                if hasattr(sub_geom, "coords"):
+                    target_pts.extend(list(sub_geom.coords))
+                elif hasattr(sub_geom, "exterior"):
+                    target_pts.extend(list(sub_geom.exterior.coords))
+        elif hasattr(geom, "coords"):
+            target_pts.extend(list(geom.coords))
+        elif hasattr(geom, "exterior"):
+            target_pts.extend(list(geom.exterior.coords))
+            
+    if not target_pts:
+        return np.full(len(points_gdf), 9999.0)
+        
+    tree = cKDTree(target_pts)
+    distances, _ = tree.query(pts_coords)
+    return distances
+
+
+def save_spatial_metric_artifact(
+    gdf: gpd.GeoDataFrame,
+    municipio_slug: str,
+    output_dir: str = None,
+) -> str:
+    """
+    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 3.
+    """
+    output_path = get_output_dir("02_Metrica_Espacial") / f"metrica_espacial_{municipio_slug}.gpkg"
+    
+    gdf.to_file(output_path, driver="GPKG", layer="metrica_espacial")
+    logger.info(f"Artefato de Métrica Espacial salvo: {output_path}")
+    return str(output_path)

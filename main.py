@@ -1,0 +1,251 @@
+"""
+Script Principal de Execução do Pipeline arbo-process (Etapas 2 a 5) com Dados Reais.
+
+Uso:
+    python main.py --municipio saomateus
+    python main.py --municipio colatina
+    python main.py --municipio linhares
+    python main.py --municipio vitoria
+"""
+
+import sys
+import argparse
+from pathlib import Path
+from typing import Dict, Optional, List
+import geopandas as gpd
+import pandas as pd
+
+from src.config import validate_weights, DEFAULT_CRS
+from src.logs.the_logger import LoggerManager, get_app_logger
+from src.preprocessing.candidate_mask import (
+    process_ndvi_tif_file,
+    save_candidate_centroids_artifact,
+)
+from src.metrics.spatial_metric import (
+    calculate_spatial_metric_value,
+    compute_nearest_distance,
+    save_spatial_metric_artifact,
+)
+from src.decision_matrix.buffers_exclusion import (
+    generate_exclusion_buffers,
+    apply_decision_matrix_exclusions,
+    save_decision_matrix_artifact,
+)
+from src.species_selection.botanical_engine import (
+    select_best_species_for_centroids,
+    save_species_selection_artifact,
+)
+from src.width_analysis.main import analyze_polygon_width
+
+# Inicialização do Logger Centralizado conforme logging-master
+logger = LoggerManager(
+    name="arbo_process",
+    level=LoggerManager.INFO,
+    log_file="src/logs/info.log",
+    console=True,
+).get_logger()
+
+MUNICIPALITY_SLUGS = ["saomateus", "colatina", "linhares", "vitoria"]
+
+
+def find_first_file(directory: Path, pattern: str) -> Optional[Path]:
+    """Busca o primeiro arquivo que atenda ao padrão glob dentro do diretório especificado."""
+    if not directory.exists():
+        return None
+    matches = sorted(list(directory.glob(pattern)))
+    return matches[0] if matches else None
+
+
+def find_matching_file(directory: Path, keywords: List[str], extension: str = "*.gpkg") -> Optional[Path]:
+    """Busca um arquivo que contenha qualquer uma das palavras-chave (case-insensitive)."""
+    if not directory.exists():
+        return None
+    for f in sorted(list(directory.glob(extension))):
+        name_lower = f.name.lower()
+        for kw in keywords:
+            if kw.lower() in name_lower:
+                return f
+    return None
+
+
+def resolve_municipality_data_paths(base_dir: Path, municipio_slug: str) -> Dict[str, Optional[Path]]:
+    """
+    Mapeia os caminhos reais dos arquivos de entrada (.tif, .gpkg e .csv) para um determinado município.
+    """
+    dir_name = "sao_mateus" if municipio_slug == "saomateus" else municipio_slug
+
+    vetor_dir = base_dir / "01_Vetor_Infraestrutura" / dir_name
+    raster_dir = base_dir / "02_Raster_NDVI" / dir_name
+    especies_dir = base_dir / "03_Atributos_Ecologicos" / dir_name
+
+    raster_tif = find_first_file(raster_dir, "*.tif")
+    
+    calcada_gpkg = find_matching_file(vetor_dir, ["calcada", "calçada"])
+    postes_gpkg = find_matching_file(vetor_dir, ["poste", "postes"])
+    tensao_bt_gpkg = find_matching_file(vetor_dir, ["baixa", "secundaria", "tensao baixa", "tensão baixa"])
+    tensao_mt_gpkg = find_matching_file(vetor_dir, ["media", "média", "primaria", "tensao media", "tensão média"])
+    esgoto_gpkg = find_matching_file(vetor_dir, ["esgoto"])
+    agua_gpkg = find_matching_file(vetor_dir, ["agua", "água"])
+    bueiro_gpkg = find_matching_file(vetor_dir, ["bueiro", "drenagem"])
+
+    species_csv = (
+        find_first_file(especies_dir, "*.csv") or
+        (base_dir / "03_Atributos_Ecologicos" / f"{municipio_slug}_especies.csv")
+    )
+
+    paths = {
+        "raster_tif": raster_tif,
+        "calcada_gpkg": calcada_gpkg,
+        "postes_gpkg": postes_gpkg,
+        "tensao_bt_gpkg": tensao_bt_gpkg,
+        "tensao_mt_gpkg": tensao_mt_gpkg,
+        "esgoto_gpkg": esgoto_gpkg,
+        "agua_gpkg": agua_gpkg,
+        "bueiro_gpkg": bueiro_gpkg,
+        "species_csv": species_csv if species_csv.exists() else None,
+    }
+    return paths
+
+
+def run_pipeline(municipio_slug: str):
+    logger.runtime(f"=== [arbo-process] INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
+    validate_weights()
+
+    base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
+    paths = resolve_municipality_data_paths(base_dir, municipio_slug)
+
+    logger.info(f"Diretório base de dados: {base_dir}")
+    
+    # Validação dos arquivos essenciais
+    if not paths["raster_tif"]:
+        logger.error(f"Nenhum arquivo raster GeoTIFF (.tif) encontrado em 02_Raster_NDVI/{municipio_slug}")
+        sys.exit(1)
+        
+    if not paths["calcada_gpkg"]:
+        logger.error(f"Nenhum arquivo de calçada (.gpkg) encontrado em 01_Vetor_Infraestrutura/{municipio_slug}")
+        sys.exit(1)
+
+    if not paths["species_csv"]:
+        logger.error(f"Nenhuma tabela de espécies (.csv) encontrada em 03_Atributos_Ecologicos/{municipio_slug}")
+        sys.exit(1)
+
+    logger.info(f"Raster NDVI selecionado: {paths['raster_tif'].name}")
+    logger.info(f"Vetor de calçadas selecionado: {paths['calcada_gpkg'].name}")
+    logger.info(f"Tabela de espécies selecionada: {paths['species_csv'].name}")
+
+    # Carregamento da tabela de espécies
+    df_species = pd.read_csv(paths["species_csv"])
+    logger.info(f"Base de silvicultura carregada: {len(df_species)} espécies nativas registradas.")
+
+    # -------------------------------------------------------------------------
+    # Etapa 2: Processamento do Raster NDVI e Extração dos Centroides Vagos
+    # -------------------------------------------------------------------------
+    logger.info("Etapa 2: Executando análise automática da largura local das calçadas (width_analysis)...")
+    width_res = analyze_polygon_width(
+        input_path=str(paths["calcada_gpkg"]),
+        sample_distance=2.0,
+    )
+    width_pts_gdf = width_res.get("points_gdf")
+
+    logger.info("Etapa 2: Processando raster GeoTIFF e aplicando corte de NDVI (< 0.3) com L_c local exata...")
+    vagos_gdf = process_ndvi_tif_file(
+        tif_path=str(paths["raster_tif"]),
+        sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
+        max_ndvi=0.3,
+        min_sidewalk_width=1.5,
+        width_pts_gdf=width_pts_gdf,
+    )
+    
+    if vagos_gdf.empty:
+        logger.warning("Nenhum centroide vago atendeu aos critérios iniciais de NDVI e calçada.")
+        return
+
+    art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug)
+    logger.info(f"[Etapa 2 Concluída] Artefato físico: {art_vagos}")
+
+    # -------------------------------------------------------------------------
+    # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura
+    # -------------------------------------------------------------------------
+    logger.info("Etapa 3: Carregando camadas de infraestrutura cinza e medindo distâncias euclidianas...")
+    
+    # Carregamento de feições reais de postes e fiação com garantia de EPSG:31984
+    postes_gdf = gpd.read_file(paths["postes_gpkg"]).to_crs(DEFAULT_CRS) if paths["postes_gpkg"] else None
+    
+    tensao_gdfs = []
+    if paths["tensao_bt_gpkg"]:
+        tensao_gdfs.append(gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS))
+    if paths["tensao_mt_gpkg"]:
+        tensao_gdfs.append(gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS))
+        
+    fiacao_gdf = pd.concat(tensao_gdfs, ignore_index=True) if tensao_gdfs else None
+
+    # Medição contínua de D_p e D_re
+    d_p_vals = compute_nearest_distance(vagos_gdf, postes_gdf)
+    d_re_vals = compute_nearest_distance(vagos_gdf, fiacao_gdf)
+
+    vagos_gdf["d_p"] = d_p_vals
+    vagos_gdf["d_re"] = d_re_vals
+
+    logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100)...")
+    vagos_gdf["me_p"] = [
+        calculate_spatial_metric_value(
+            l_c=row["largura_calcada_m"],
+            d_p=row["d_p"],
+            d_re=row["d_re"],
+            collisions=[1, 1, 1],
+        )
+        for _, row in vagos_gdf.iterrows()
+    ]
+
+    art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug)
+    logger.info(f"[Etapa 3 Concluída] Artefato físico: {art_metric}")
+
+    # -------------------------------------------------------------------------
+    # Etapa 4: Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
+    # -------------------------------------------------------------------------
+    logger.info("Etapa 4: Gerando buffers de exclusão rígida e aplicando a Matriz de Decisão...")
+    
+    buffers_dict = {}
+    if postes_gdf is not None:
+        buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=1.5)
+    if fiacao_gdf is not None:
+        buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=1.5)
+
+    if paths["esgoto_gpkg"] or paths["agua_gpkg"]:
+        pipe_gdfs = []
+        if paths["esgoto_gpkg"]:
+            pipe_gdfs.append(gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS))
+        if paths["agua_gpkg"]:
+            pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
+        tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
+        buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=1.0)
+
+    evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
+    art_matriz = save_decision_matrix_artifact(evaluated_gdf, buffers_dict, municipio_slug)
+    logger.info(f"[Etapa 4 Concluída] Artefato físico: {art_matriz}")
+
+    # -------------------------------------------------------------------------
+    # Etapa 5: Seleção Botânica Automatizada por Município e Ranqueamento
+    # -------------------------------------------------------------------------
+    logger.info("Etapa 5: Selecionando a Espécie Ideal nativa regional para cada cova viável...")
+    final_gdf = select_best_species_for_centroids(evaluated_gdf, df_species)
+    art_especies = save_species_selection_artifact(final_gdf, municipio_slug)
+    logger.info(f"[Etapa 5 Concluída] Artefatos finais: {art_especies}")
+
+    aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
+    logger.runtime(
+        f"=== [arbo-process] PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
+        f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea")
+    parser.add_argument(
+        "--municipio",
+        choices=MUNICIPALITY_SLUGS,
+        default="saomateus",
+        help="Município a processar",
+    )
+    args = parser.parse_args()
+    run_pipeline(args.municipio)

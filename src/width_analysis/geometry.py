@@ -1,0 +1,65 @@
+"""
+Módulo geometry.py: Responsável por carregamento e higienização geométrica.
+"""
+
+from typing import Union
+from pathlib import Path
+import geopandas as gpd
+from shapely.geometry import Polygon, MultiPolygon
+from shapely.validation import make_valid
+from src.logs.the_logger import get_app_logger
+
+logger = get_app_logger()
+
+
+def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
+    """
+    Carrega um arquivo geoespacial (Shapefile, GeoPackage, GeoJSON) e retorna a geometria do polígono.
+    """
+    logger.info(f"[width_analysis] Carregando vetor: {file_path}")
+    if not Path(file_path).exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {file_path}")
+
+    gdf = gpd.read_file(file_path)
+    if gdf.empty:
+        raise ValueError("O arquivo vetorial carregado está vazio.")
+
+    # Consolida em MultiPolygon se houver múltiplas feições
+    combined_geom = gdf.union_all() if hasattr(gdf, "union_all") else gdf.unary_union
+    return clean_geometry(combined_geom)
+
+
+def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.5) -> Union[Polygon, MultiPolygon]:
+    """
+    Corrige geometrias inválidas via make_valid() e remove furos/buracos internos pequenos.
+    """
+    if geom is None or geom.is_empty:
+        raise ValueError("Geometria nula ou vazia fornecida para limpeza.")
+
+    if not geom.is_valid:
+        logger.debug("Geometria inválida detectada. Aplicando make_valid().")
+        geom = make_valid(geom)
+
+    # Função interna para remover buracos pequenos de um Polygon simples
+    def remove_small_holes(poly: Polygon) -> Polygon:
+        if not poly.interiors:
+            return poly
+        valid_interiors = [
+            interior for interior in poly.interiors
+            if Polygon(interior).area >= min_hole_area
+        ]
+        return Polygon(poly.exterior, valid_interiors)
+
+    if isinstance(geom, Polygon):
+        cleaned = remove_small_holes(geom)
+    elif isinstance(geom, MultiPolygon):
+        cleaned_polys = [remove_small_holes(p) for p in geom.geoms if not p.is_empty]
+        cleaned = MultiPolygon(cleaned_polys)
+    else:
+        # Se make_valid retornou GeometryCollection, extrai apenas os Polígonos
+        polys = [g for g in getattr(geom, "geoms", [geom]) if isinstance(g, (Polygon, MultiPolygon))]
+        if not polys:
+            raise ValueError(f"Impossível extrair polígono válido da geometria tipo {type(geom)}")
+        cleaned = polys[0] if len(polys) == 1 else MultiPolygon(polys)
+
+    return cleaned
