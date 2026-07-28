@@ -169,6 +169,64 @@ def process_ndvi_tif_file(
     return centroids_gdf
 
 
+def export_masked_ndvi_tif(
+    tif_path: str,
+    sidewalk_gpkg_path: Optional[str],
+    output_tif_path: str,
+    max_ndvi: float = 0.3,
+) -> str:
+    """
+    Gera e salva a imagem raster GeoTIFF com a máscara de NDVI (< max_ndvi) e recorte de calçada,
+    preservando o georreferenciamento (CRS, Affine transform, dimensões e metadados) e os valores originais.
+    """
+    logger.info(f"Gerando GeoTIFF mascarado de NDVI: {output_tif_path}")
+    if not os.path.exists(tif_path):
+        raise FileNotFoundError(f"Arquivo raster NDVI não encontrado: {tif_path}")
+
+    sidewalk_gdf = None
+    if sidewalk_gpkg_path and os.path.exists(sidewalk_gpkg_path):
+        sidewalk_gdf = gpd.read_file(sidewalk_gpkg_path)
+
+    with rasterio.open(tif_path) as src:
+        profile = src.profile.copy()
+        ndvi_array = src.read(1)
+        raster_crs = src.crs.to_string() if src.crs else DEFAULT_CRS
+
+        if sidewalk_gdf is not None and not sidewalk_gdf.empty:
+            sidewalk_proj = sidewalk_gdf.to_crs(raster_crs)
+            geoms = [geom for geom in sidewalk_proj.geometry if geom.is_valid]
+            try:
+                sidewalk_mask, _ = rasterio_mask(src, geoms, crop=False, invert=False, nodata=np.nan)
+                sidewalk_array = sidewalk_mask[0]
+                spatial_mask = ~np.isnan(sidewalk_array)
+            except Exception as e:
+                logger.warning(f"Falha ao aplicar máscara espacial de calçadas no GeoTIFF ({e}).")
+                spatial_mask = np.ones(ndvi_array.shape, dtype=bool)
+        else:
+            spatial_mask = np.ones(ndvi_array.shape, dtype=bool)
+
+        vacant_condition = (ndvi_array < max_ndvi) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
+        final_mask = vacant_condition & spatial_mask
+
+        masked_ndvi = np.where(final_mask, ndvi_array, np.nan).astype(np.float32)
+
+        profile.update(
+            driver="GTiff",
+            count=1,
+            dtype=rasterio.float32,
+            nodata=np.nan,
+        )
+
+        output_path = Path(output_tif_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        with rasterio.open(output_path, "w", **profile) as dst:
+            dst.write(masked_ndvi, 1)
+
+        logger.info(f"Artefato raster GeoTIFF mascarado salvo com sucesso: {output_path}")
+        return str(output_path)
+
+
 def filter_vacant_centroids(
     centroids_gdf: gpd.GeoDataFrame,
     max_ndvi: float = 0.3,

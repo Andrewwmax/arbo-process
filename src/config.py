@@ -31,6 +31,9 @@ BUFFER_FIACAO_M: float = 1.5         # Faixa de exclusão sob linhas elétricas
 BUFFER_TUBULACAO_M: float = 1.0      # Faixa de exclusão sobre redes de água/esgoto
 BUFFER_BUEIRO_M: float = 5.0         # Raio de exclusão para espécies caducifólias próximo a bueiros
 
+# Parâmetros de Agrupamento Espacial por Densidade (DBSCAN)
+DBSCAN_RADIUS_M: float = 20.0        # Raio espacial em metros para agrupamento e consolidação de 1 cova por cluster
+
 
 def get_output_dir(subfolder: str) -> Path:
     """Retorna o caminho absoluto do diretório de artefatos de saída em 04_Codigo_e_Processamento/02_Outputs_Produtos/."""

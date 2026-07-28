@@ -10,16 +10,24 @@ Uso:
 
 import sys
 import argparse
+import pandas as pd
+import geopandas as gpd
+
 from pathlib import Path
 from typing import Dict, Optional, List
-import geopandas as gpd
-import pandas as pd
 
-from src.config import validate_weights, DEFAULT_CRS
+
+from utils import find_first_file, find_matching_file
+from src.config import validate_weights, DEFAULT_CRS, get_output_dir, DBSCAN_RADIUS_M
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
     save_candidate_centroids_artifact,
+    export_masked_ndvi_tif,
+)
+from src.preprocessing.spatial_clustering import (
+    cluster_vacant_centroids,
+    consolidate_cluster_representatives,
 )
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
@@ -46,26 +54,6 @@ logger = LoggerManager(
 ).get_logger()
 
 MUNICIPALITY_SLUGS = ["saomateus", "colatina", "linhares", "vitoria"]
-
-
-def find_first_file(directory: Path, pattern: str) -> Optional[Path]:
-    """Busca o primeiro arquivo que atenda ao padrão glob dentro do diretório especificado."""
-    if not directory.exists():
-        return None
-    matches = sorted(list(directory.glob(pattern)))
-    return matches[0] if matches else None
-
-
-def find_matching_file(directory: Path, keywords: List[str], extension: str = "*.gpkg") -> Optional[Path]:
-    """Busca um arquivo que contenha qualquer uma das palavras-chave (case-insensitive)."""
-    if not directory.exists():
-        return None
-    for f in sorted(list(directory.glob(extension))):
-        name_lower = f.name.lower()
-        for kw in keywords:
-            if kw.lower() in name_lower:
-                return f
-    return None
 
 
 def resolve_municipality_data_paths(base_dir: Path, municipio_slug: str) -> Dict[str, Optional[Path]]:
@@ -107,7 +95,7 @@ def resolve_municipality_data_paths(base_dir: Path, municipio_slug: str) -> Dict
     return paths
 
 
-def run_pipeline(municipio_slug: str):
+def run_pipeline(municipio_slug: str, dbscan_radius: float = DBSCAN_RADIUS_M):
     logger.runtime(f"=== [arbo-process] INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
     validate_weights()
 
@@ -160,8 +148,21 @@ def run_pipeline(municipio_slug: str):
         logger.warning("Nenhum centroide vago atendeu aos critérios iniciais de NDVI e calçada.")
         return
 
+    logger.info(f"Etapa 2: Aplicando agrupamento por densidade DBSCAN e supressão de vizinhança (raio de {dbscan_radius}m)...")
+    vagos_clustered = cluster_vacant_centroids(vagos_gdf, eps=dbscan_radius, min_samples=1)
+    vagos_gdf = consolidate_cluster_representatives(vagos_clustered, min_distance=dbscan_radius)
+
     art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug)
-    logger.info(f"[Etapa 2 Concluída] Artefato físico: {art_vagos}")
+    logger.info(f"[Etapa 2 Concluída] Artefato físico de centroides consolidados: {art_vagos}")
+
+    output_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif")
+    export_masked_ndvi_tif(
+        tif_path=str(paths["raster_tif"]),
+        sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
+        output_tif_path=output_tif_path,
+        max_ndvi=0.3,
+    )
+    logger.info(f"[Etapa 2 Concluída] Artefato físico raster GeoTIFF mascarado: {output_tif_path}")
 
     # -------------------------------------------------------------------------
     # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura
@@ -247,5 +248,11 @@ if __name__ == "__main__":
         default="saomateus",
         help="Município a processar",
     )
+    parser.add_argument(
+        "--dbscan-radius",
+        type=float,
+        default=DBSCAN_RADIUS_M,
+        help="Raio espacial do DBSCAN em metros para agrupamento e consolidação de covas (padrão 20.0m)",
+    )
     args = parser.parse_args()
-    run_pipeline(args.municipio)
+    run_pipeline(args.municipio, dbscan_radius=args.dbscan_radius)

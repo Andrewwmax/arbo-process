@@ -1,1 +1,136 @@
-# arbo-process
+# 🌳 arbo-process: Seleção Automatizada de Espécies Arbóreas Urbanas
+
+O **arbo-process** é uma suíte computacional em Python desenvolvida para a seleção automatizada e spatially-explicit de espécies arbóreas nativas em calçadas urbanas. O sistema integra dados de Processamento Digital de Imagens (PDI / satélite CBERS-4A), cartografia vetorial de infraestrutura urbana cinza e atributos ecológicos da literatura botânica brasileira (*Espécies Arbóreas Brasileiras*, 5 Volumes).
+
+---
+
+## 📐 Estrutura do Projeto
+
+```text
+arbo-process/
+├── pyproject.toml              # Dependências gerenciadas via UV
+├── main.py                     # CLI e Orquestrador Principal do Pipeline (Etapas 2 a 5)
+├── src/
+│   ├── config.py               # Configurações globais, CRS e pesos configuráveis (w1, w2, w3)
+│   ├── logs/
+│   │   └── the_logger.py       # Gerenciador unificado de logs (padrão /logging-master)
+│   ├── validation/
+│   │   └── schema_validator.py # Validação de integridade e reprojeção cartográfica (EPSG:31984)
+│   ├── width_analysis/         # Módulo para cálculo automático da largura local de calçadas
+│   │   ├── geometry.py         # Carregamento e limpeza de feições individuais (load_all_polygons)
+│   │   ├── skeleton.py         # Extração do eixo central via Voronoi Medial Axis e simplificação
+│   │   ├── sampling.py         # Amostragem em intervalos fixos, tangentes e normais perpendiculares
+│   │   ├── measurement.py      # Seções transversais, interseções e classe WidthMeasurement
+│   │   ├── export.py           # Exportação das camadas de pontos, linhas e tabela CSV
+│   │   ├── utils.py            # Parâmetros padrão (passo = 1.0m, seção = 100m)
+│   │   └── main.py             # CLI do módulo width_analysis
+│   ├── preprocessing/
+│   │   └── candidate_mask.py   # Ingestão de GeoTIFF NDVI (.tif), mascaramento e centroides de cova
+│   ├── metrics/
+│   │   └── spatial_metric.py   # Cálculo da Métrica Espacial (ME_p) e distâncias euclidianas via cKDTree
+│   ├── decision_matrix/
+│   │   └── buffers_exclusion.py# Buffers de exclusão 2D/3D e descarte rígido (ME_p = 0) via sjoin
+│   ├── species_selection/
+│   │   └── botanical_engine.py # Motor de regras botânicas com memoização de alta performance
+│   └── export/
+│       └── gpkg_writer.py      # Consolidação e gravação dos artefatos GeoPackage e CSV
+└── tests/                      # Suíte completa de testes unitários e de integração (TDD)
+    ├── unit/
+    └── integration/
+```
+
+---
+
+## 📖 Rastreabilidade das Especificações Técnicas (Specs por Etapa)
+
+O desenvolvimento do **arbo-process** é guiado pelas especificações formais mantidas no repositório (`.specs/`):
+
+### 🔹 Etapa 1 — Ingestão e Validação Cartográfica
+- **Especificações:** `REQ-001` e `REQ-007` (`.specs/project/` e `.specs/features/etapas_3_4_5/spec.md`).
+- **Módulos:** `src/config.py`, `src/validation/schema_validator.py`.
+- **Descrição:** Garante o uso do sistema geodésico **SIRGAS 2000 / UTM zone 24S (EPSG:31984)**, sanitização topológica com `make_valid()` e consistência dos atributos de entrada.
+
+### 🔹 Etapa 2 — Processamento de NDVI, Mascaramento Raster (.tif), Agrupamento DBSCAN e Largura (`width_analysis`)
+- **Especificações:** `REQ-001` a `REQ-007` (`.specs/features/width_analysis/spec.md`), `REQ-INT-001` a `REQ-INT-004`, `REQ-NDVI-001` a `REQ-NDVI-004` e `REQ-DBSCAN-001` a `REQ-DBSCAN-004` (`.specs/features/dbscan_clustering/spec.md`).
+- **Módulos:** `src/width_analysis/`, `src/preprocessing/candidate_mask.py` e `src/preprocessing/spatial_clustering.py`.
+- **Descrição:** 
+  1. Processa **todas as feições individuais de polígono de calçada** presentes no GeoPackage (`load_all_polygons`), sem omitir trecho algum do bairro.
+  2. Extrai o eixo central por *Voronoi Medial Axis* (`extract_skeleton`), simplificando espículas secundárias (`simplify_skeleton`).
+  3. Projeta seções transversais perpendiculares e calcula a largura local $L_c$ em metros.
+  4. Ingere o raster GeoTIFF de NDVI (`.tif`) do CBERS-4A via `rasterio`, filtra pixels vagos ($NDVI < 0{,}3$) e associa a largura local exata $L_c$ a cada centroide de cova via `cKDTree`.
+  5. **Agrupamento DBSCAN e Supressão Espacial de Vizinhança (`spatial_clustering.py`)**: Aplica o algoritmo de agrupamento por densidade DBSCAN (`cluster_vacant_centroids`) em um raio ajustável (padrão `eps = 20.0` m) e consolida estritamente **1 centroide representativo de cova por cluster** (`consolidate_cluster_representatives`), garantindo um espaçamento mínimo regular entre árvores e eliminando sobreposições.
+  6. **Geração da Imagem GeoTIFF Mascarada (`export_masked_ndvi_tif`)**: Exporta o arquivo raster `ndvi_mascarado_<municipio>.tif` contendo os pixels vagos de calçada com seus valores de NDVI originais mantidos e metadados geográficos preservados (`EPSG:31984`).
+
+### 🔹 Etapa 3 — Cálculo da Métrica Espacial ($ME_p$)
+- **Especificações:** `REQ-003`, `REQ-004` e `REQ-INT-003`.
+- **Módulos:** `src/metrics/spatial_metric.py`.
+- **Descrição:** Calcula as distâncias euclidianas para o poste mais próximo ($D_p$) e fiação mais próxima ($D_{re}$) via `cKDTree` e aplica a fórmula ponderada:
+  $$ ME_p = (w_1 \cdot Norm(L_c) + w_2 \cdot Norm(D_p) + w_3 \cdot Norm(D_{re})) \times \prod C_i $$
+  Onde os pesos padrão são $w_1 = 0{,}40$ (largura), $w_2 = 0{,}30$ (poste) e $w_3 = 0{,}30$ (fiação), sendo $w_1 + w_2 + w_3 = 1{,}0$.
+
+### 🔹 Etapa 4 — Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
+- **Especificações:** `REQ-007` e `REQ-INT-004`.
+- **Módulos:** `src/decision_matrix/buffers_exclusion.py`.
+- **Descrição:** Aplica a sobreposição vetorial de alta velocidade via `gpd.sjoin()` com buffers de exclusão rígida (Poste: 1,5m; Fiação: 1,5m; Tubulações: 1,0m; Bueiros: 5,0m). Se houver colisão, o operador binário zera a pontuação ($ME_p = 0$).
+
+### 🔹 Etapa 5 — Seleção e Ranqueamento Botânico por Município
+- **Especificações:** `REQ-008` e `REQ-009`.
+- **Módulos:** `src/species_selection/botanical_engine.py`, `src/export/gpkg_writer.py`.
+- **Descrição:** Aplica as 5 regras de decisão botânica (Acessibilidade, Porte vs. Fiação, Sistema Radicular vs. Tubulações, Toxicidade e Drenagem Pluvial) sobre a base de espécies nativas regionalmente filtradas do município, ranqueando a **Espécie Ideal** com apoio de memoização de alta performance.
+
+---
+
+## 🪵 Padrão de Logging Centralizado (`/logging-master`)
+
+O projeto segue estritamente o padrão do skill **`/logging-master`**:
+- Implementado em `src/logs/the_logger.py` através da classe `LoggerManager`.
+- Ausência total de chamadas `print()`.
+- Logs formatados com cores no console e gravados com rotação automatizada em `src/logs/info.log` e `src/logs/trace.log`.
+- Níveis suportados: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `TRACE` e `RUNTIME`.
+
+---
+
+## 🚀 Como Executar
+
+### 1. Requisitos de Ambiente
+Utilize o gerenciador de pacotes **`uv`**:
+```bash
+cd 04_Codigo_e_Processamento/01_Scripts/arbo-process
+uv sync
+```
+
+### 2. Execução da Pipeline Principal
+Para rodar a seleção automatizada em um dos 4 municípios de estudo com agrupamento DBSCAN e espaçamento de 20 metros (padrão):
+```bash
+uv run python main.py --municipio saomateus --dbscan-radius 20.0
+uv run python main.py --municipio colatina --dbscan-radius 20.0
+uv run python main.py --municipio linhares --dbscan-radius 20.0
+uv run python main.py --municipio vitoria --dbscan-radius 20.0
+```
+
+### 3. Execução Isolada do Módulo `width_analysis`
+Para calcular a largura local e gerar seções transversais de qualquer arquivo vetorial de calçadas:
+```bash
+uv run python -m src.width_analysis.main --input "/caminho/para/calcadas.gpkg" --step 1.0
+```
+
+---
+
+## 🧪 Execução da Suíte de Testes (TDD)
+
+Para validar a integridade de todos os módulos unitários e de integração:
+```bash
+uv run pytest
+```
+
+---
+
+## 📊 Artefatos Físicos Gerados
+
+Todos os produtos cartográficos, imagens raster e tabelas alfanuméricas são gravados em `04_Codigo_e_Processamento/02_Outputs_Produtos/`:
+- `01_Pixels_Vagos/ndvi_mascarado_<municipio>.tif` (Imagem GeoTIFF raster mascarada preservando georreferenciamento e valores de NDVI)
+- `01_Pixels_Vagos/pixels_vagos_<municipio>.gpkg` (Centroides e largura local $L_c$)
+- `01_Pixels_Vagos/largura_poligono_<calçada>.gpkg` e `.csv` (Seções transversais e eixos centrais)
+- `02_Metrica_Espacial/metrica_espacial_<municipio>.gpkg` (Pontuação de aptidão $ME_p$)
+- `03_Matriz_Decisao/matriz_decisao_<municipio>.gpkg` (Buffers de exclusão e centroides avaliados)
+- `04_Selecao_Especies/especies_selecionadas_<municipio>.gpkg` e `.csv` (Recomendação final de espécies nativas)

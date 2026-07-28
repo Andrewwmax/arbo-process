@@ -2,7 +2,7 @@
 Módulo geometry.py: Responsável por carregamento e higienização geométrica.
 """
 
-from typing import Union
+from typing import Union, List
 from pathlib import Path
 import geopandas as gpd
 from shapely.geometry import Polygon, MultiPolygon
@@ -14,7 +14,7 @@ logger = get_app_logger()
 
 def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     """
-    Carrega um arquivo geoespacial (Shapefile, GeoPackage, GeoJSON) e retorna a geometria do polígono.
+    Carrega um arquivo geoespacial (Shapefile, GeoPackage, GeoJSON) e retorna a geometria consolidada do polígono.
     """
     logger.info(f"[width_analysis] Carregando vetor: {file_path}")
     if not Path(file_path).exists():
@@ -24,9 +24,38 @@ def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     if gdf.empty:
         raise ValueError("O arquivo vetorial carregado está vazio.")
 
-    # Consolida em MultiPolygon se houver múltiplas feições
     combined_geom = gdf.union_all() if hasattr(gdf, "union_all") else gdf.unary_union
     return clean_geometry(combined_geom)
+
+
+def load_all_polygons(file_path: str) -> List[Polygon]:
+    """
+    Carrega todas as feições de polígono individuais do arquivo vetorial (Shapefile, GPKG, GeoJSON),
+    garantindo que cada trecho/quadra de calçada do bairro seja analisado individualmente.
+    """
+    logger.info(f"[width_analysis] Carregando feições individuais do vetor: {file_path}")
+    if not Path(file_path).exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {file_path}")
+
+    gdf = gpd.read_file(file_path)
+    if gdf.empty:
+        raise ValueError("O arquivo vetorial carregado está vazio.")
+
+    polygons: List[Polygon] = []
+    for geom in gdf.geometry:
+        if geom is None or geom.is_empty:
+            continue
+        cleaned = clean_geometry(geom)
+        if isinstance(cleaned, Polygon):
+            if cleaned.area > 0.1:
+                polygons.append(cleaned)
+        elif isinstance(cleaned, MultiPolygon):
+            for sub_p in cleaned.geoms:
+                if not sub_p.is_empty and sub_p.area > 0.1:
+                    polygons.append(sub_p)
+
+    logger.info(f"[width_analysis] Total de feições de calçada extraídas para análise: {len(polygons)}")
+    return polygons
 
 
 def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.5) -> Union[Polygon, MultiPolygon]:
