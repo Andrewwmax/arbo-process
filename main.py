@@ -18,7 +18,7 @@ from typing import Dict, Optional, List
 
 
 from utils import find_first_file, find_matching_file
-from src.config import validate_weights, DEFAULT_CRS, get_output_dir, DBSCAN_RADIUS_M
+from src.config import validate_weights, DEFAULT_CRS, get_output_dir, DBSCAN_RADIUS_M, FOCAL_WINDOW_SIZE
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
@@ -28,6 +28,10 @@ from src.preprocessing.candidate_mask import (
 from src.preprocessing.spatial_clustering import (
     cluster_vacant_centroids,
     consolidate_cluster_representatives,
+)
+from src.analysis.priority_heatmap import (
+    generate_priority_heatmap_raster,
+    export_priority_heatmap_vector,
 )
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
@@ -46,12 +50,14 @@ from src.species_selection.botanical_engine import (
 from src.width_analysis.main import analyze_polygon_width
 
 # Inicialização do Logger Centralizado conforme logging-master
-logger = LoggerManager(
-    name="arbo_process",
-    level=LoggerManager.INFO,
-    log_file="src/logs/info.log",
-    console=True,
-).get_logger()
+# logger = LoggerManager(
+#     name="arbo_process",
+#     level=LoggerManager.INFO,
+#     log_file="src/logs/info.log",
+#     console=True,
+# ).get_logger()
+
+logger = get_app_logger()
 
 MUNICIPALITY_SLUGS = ["saomateus", "colatina", "linhares", "vitoria"]
 
@@ -95,8 +101,12 @@ def resolve_municipality_data_paths(base_dir: Path, municipio_slug: str) -> Dict
     return paths
 
 
-def run_pipeline(municipio_slug: str, dbscan_radius: float = DBSCAN_RADIUS_M):
-    logger.runtime(f"=== [arbo-process] INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
+def run_pipeline(
+    municipio_slug: str,
+    dbscan_radius: float = DBSCAN_RADIUS_M,
+    focal_window: int = FOCAL_WINDOW_SIZE,
+):
+    logger.runtime(f"=== INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
     validate_weights()
 
     base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
@@ -163,6 +173,16 @@ def run_pipeline(municipio_slug: str, dbscan_radius: float = DBSCAN_RADIUS_M):
         max_ndvi=0.3,
     )
     logger.info(f"[Etapa 2 Concluída] Artefato físico raster GeoTIFF mascarado: {output_tif_path}")
+
+    # Geração do Mapa Diagnóstico de Prioridade Arbórea e Déficit Vegetal (output local complementar)
+    priority_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}.tif")
+    generate_priority_heatmap_raster(
+        tif_path=str(paths["raster_tif"]),
+        output_tif_path=priority_tif_path,
+        window_size=focal_window,
+    )
+    priority_gpkg_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}.gpkg")
+    export_priority_heatmap_vector(vagos_gdf, priority_tif_path, priority_gpkg_path)
 
     # -------------------------------------------------------------------------
     # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura
@@ -235,7 +255,7 @@ def run_pipeline(municipio_slug: str, dbscan_radius: float = DBSCAN_RADIUS_M):
 
     aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
     logger.runtime(
-        f"=== [arbo-process] PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
+        f"=== PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
         f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
     )
 
@@ -254,5 +274,15 @@ if __name__ == "__main__":
         default=DBSCAN_RADIUS_M,
         help="Raio espacial do DBSCAN em metros para agrupamento e consolidação de covas (padrão 20.0m)",
     )
+    parser.add_argument(
+        "--focal-window",
+        type=int,
+        default=FOCAL_WINDOW_SIZE,
+        help="Tamanho da janela focal em pixels para o mapa de prioridade arbórea (padrão lido de FOCAL_WINDOW_SIZE ou 15)",
+    )
     args = parser.parse_args()
-    run_pipeline(args.municipio, dbscan_radius=args.dbscan_radius)
+    run_pipeline(
+        args.municipio,
+        dbscan_radius=args.dbscan_radius,
+        focal_window=args.focal_window,
+    )

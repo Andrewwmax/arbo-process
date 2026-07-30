@@ -134,11 +134,13 @@ class LoggerManager:
     class ColorFormatter(logging.Formatter):
         RESET = "\x1b[0m"
         COLORS = {
-            logging.DEBUG: "\x1b[36m",
-            logging.INFO: "\x1b[37m",
-            logging.WARNING: "\x1b[33m",
-            logging.ERROR: "\x1b[31m",
-            logging.CRITICAL: "\x1b[41m",
+            logging.DEBUG - 5: "\x1b[1;32;40m",
+            logging.DEBUG: "\x1b[1;37;40m",
+            logging.INFO: "\x1b[1;36;40m",
+            logging.WARNING: "\x1b[1;33;40m",
+            logging.ERROR: "\x1b[1;31;40m",
+            logging.CRITICAL: "\x1b[7;31;41m",
+            logging.CRITICAL + 5: "\x1b[1;30;40m"
         }
 
         FORMAT = "%(name)s - %(levelname)8s - [%(filename)s:%(lineno)d] - %(message)s"
@@ -153,19 +155,29 @@ class LoggerManager:
         return self.logger
 
 
-_GLOBAL_LOGGER: Optional[logging.Logger] = None
+# _GLOBAL_LOGGER: Optional[logging.Logger] = None
 
 
 def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.log") -> logging.Logger:
-    """
-    Retorna uma instância singleton do logger configurado para a aplicação.
-    """
-    global _GLOBAL_LOGGER
-    if _GLOBAL_LOGGER is None:
-        _GLOBAL_LOGGER = LoggerManager(
-            name=name,
-            level=logging.INFO,
-            log_file=log_file,
-            console=True,
-        ).get_logger()
-    return _GLOBAL_LOGGER
+    logger = LoggerManager(
+        name=name,
+        level=LoggerManager.DEBUG,
+        log_file=log_file,
+        rotation_type="size",  # ou "time"
+        console=True,
+        backup_count=10
+    ).get_logger()
+
+    return logger
+#     """
+#     Retorna uma instância singleton do logger configurado para a aplicação.
+#     """
+#     global _GLOBAL_LOGGER
+#     if _GLOBAL_LOGGER is None:
+#         _GLOBAL_LOGGER = LoggerManager(
+#             name=name,
+#             level=logging.INFO,
+#             log_file=log_file,
+#             console=True,
+#         ).get_logger()
+#     return _GLOBAL_LOGGER

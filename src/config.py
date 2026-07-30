@@ -4,6 +4,7 @@ Módulo de Configuração Global do Modelo de Arborização Urbana (arbo-process
 Contém os pesos globais da Métrica Espacial (ME_p), limiares regulamentares,
 raios dos buffers de exclusão rígida e referencial cartográfico padrão.
 """
+import os
 
 from pathlib import Path
 
@@ -33,6 +34,10 @@ BUFFER_BUEIRO_M: float = 5.0         # Raio de exclusão para espécies caducif�
 
 # Parâmetros de Agrupamento Espacial por Densidade (DBSCAN)
 DBSCAN_RADIUS_M: float = 20.0        # Raio espacial em metros para agrupamento e consolidação de 1 cova por cluster
+
+# Tamanho da Janela Focal para Mapa de Prioridade Arbórea (priority_heatmap)
+# Pode ser configurado via variável de ambiente (ex: export FOCAL_WINDOW_SIZE=15)
+FOCAL_WINDOW_SIZE: int = int(os.getenv("FOCAL_WINDOW_SIZE", "15"))
 
 
 def get_output_dir(subfolder: str) -> Path:

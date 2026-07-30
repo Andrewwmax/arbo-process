@@ -50,9 +50,9 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
 - **Módulos:** `src/config.py`, `src/validation/schema_validator.py`.
 - **Descrição:** Garante o uso do sistema geodésico **SIRGAS 2000 / UTM zone 24S (EPSG:31984)**, sanitização topológica com `make_valid()` e consistência dos atributos de entrada.
 
-### 🔹 Etapa 2 — Processamento de NDVI, Mascaramento Raster (.tif), Agrupamento DBSCAN e Largura (`width_analysis`)
-- **Especificações:** `REQ-001` a `REQ-007` (`.specs/features/width_analysis/spec.md`), `REQ-INT-001` a `REQ-INT-004`, `REQ-NDVI-001` a `REQ-NDVI-004` e `REQ-DBSCAN-001` a `REQ-DBSCAN-004` (`.specs/features/dbscan_clustering/spec.md`).
-- **Módulos:** `src/width_analysis/`, `src/preprocessing/candidate_mask.py` e `src/preprocessing/spatial_clustering.py`.
+### 🔹 Etapa 2 — Processamento de NDVI, Mascaramento Raster, Agrupamento DBSCAN e Mapa de Prioridade (`priority_heatmap`)
+- **Especificações:** `REQ-001` a `REQ-007` (`.specs/features/width_analysis/spec.md`), `REQ-INT-001` a `REQ-INT-004`, `REQ-NDVI-001` a `REQ-NDVI-004`, `REQ-DBSCAN-001` a `REQ-DBSCAN-004` e `REQ-HEAT-001` a `REQ-HEAT-005` (`.specs/features/priority_heatmap/spec.md`).
+- **Módulos:** `src/width_analysis/`, `src/preprocessing/candidate_mask.py`, `src/preprocessing/spatial_clustering.py` e `src/analysis/priority_heatmap.py`.
 - **Descrição:** 
   1. Processa **todas as feições individuais de polígono de calçada** presentes no GeoPackage (`load_all_polygons`), sem omitir trecho algum do bairro.
   2. Extrai o eixo central por *Voronoi Medial Axis* (`extract_skeleton`), simplificando espículas secundárias (`simplify_skeleton`).
@@ -60,6 +60,7 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
   4. Ingere o raster GeoTIFF de NDVI (`.tif`) do CBERS-4A via `rasterio`, filtra pixels vagos ($NDVI < 0{,}3$) e associa a largura local exata $L_c$ a cada centroide de cova via `cKDTree`.
   5. **Agrupamento DBSCAN e Supressão Espacial de Vizinhança (`spatial_clustering.py`)**: Aplica o algoritmo de agrupamento por densidade DBSCAN (`cluster_vacant_centroids`) em um raio ajustável (padrão `eps = 20.0` m) e consolida estritamente **1 centroide representativo de cova por cluster** (`consolidate_cluster_representatives`), garantindo um espaçamento mínimo regular entre árvores e eliminando sobreposições.
   6. **Geração da Imagem GeoTIFF Mascarada (`export_masked_ndvi_tif`)**: Exporta o arquivo raster `ndvi_mascarado_<municipio>.tif` contendo os pixels vagos de calçada com seus valores de NDVI originais mantidos e metadados geográficos preservados (`EPSG:31984`).
+  7. **Mapa Diagnóstico de Prioridade Arbórea e Déficit Vegetal (`priority_heatmap.py`)**: Módulo complementar (não-bloqueante) que calcula o Índice de Exposição Urbana ($EI = 1.0 - NDVI$), aplica filtros de estatística focal de vizinhança ($EI_{mean}$ e $EI_{std}$) via `scipy.ndimage` e gera os mapas de calor diagnósticos `mapa_prioridade_arborizacao_<municipio>.tif` e `.gpkg` (camada `zonas_prioritarias`), servindo de embasamento acadêmico e justificativa visual em apresentações. Tamanho da janela focal configurável via variável de ambiente `FOCAL_WINDOW_SIZE` (padrão `15` pixels $\approx 30\text{m} \times 30\text{m}$) ou CLI (`--focal-window`).
 
 ### 🔹 Etapa 3 — Cálculo da Métrica Espacial ($ME_p$)
 - **Especificações:** `REQ-003`, `REQ-004` e `REQ-INT-003`.
@@ -128,6 +129,7 @@ uv run pytest
 ## 📊 Artefatos Físicos Gerados
 
 Todos os produtos cartográficos, imagens raster e tabelas alfanuméricas são gravados em `04_Codigo_e_Processamento/02_Outputs_Produtos/`:
+- `01_Pixels_Vagos/mapa_prioridade_arborizacao_<municipio>.tif` e `.gpkg` (Mapa de calor e vetor diagnóstico de prioridade de intervenção arbórea $PI$ normalizado de `0.0` a `1.0`)
 - `01_Pixels_Vagos/ndvi_mascarado_<municipio>.tif` (Imagem GeoTIFF raster mascarada preservando georreferenciamento e valores de NDVI)
 - `01_Pixels_Vagos/pixels_vagos_<municipio>.gpkg` (Centroides e largura local $L_c$)
 - `01_Pixels_Vagos/largura_poligono_<calçada>.gpkg` e `.csv` (Seções transversais e eixos centrais)
