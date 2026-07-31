@@ -1,0 +1,70 @@
+import tempfile
+from pathlib import Path
+import geopandas as gpd
+from shapely.geometry import Point
+import numpy as np
+import rasterio
+from rasterio.transform import from_origin
+from src.visualization.map_exporter import export_vector_gdf_to_image, export_raster_to_image, get_image_output_dir
+
+
+def test_export_vector_gdf_to_image_creates_png():
+    """Testa a geração de imagem PNG a partir de um GeoDataFrame."""
+    gdf = gpd.GeoDataFrame(
+        {"me_p": [85.5, 42.0], "nome_popular": ["Ipê Amarelo", "Oiti"]},
+        geometry=[Point(365000, 7920000), Point(365010, 7920010)],
+        crs="EPSG:31984",
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_png = Path(tmpdir) / "test_vector.png"
+        result_path = export_vector_gdf_to_image(
+            gdf=gdf,
+            output_png_path=out_png,
+            title="Mapa de Teste Vetorial",
+            column="me_p",
+        )
+
+        assert Path(result_path).exists()
+        assert Path(result_path).stat().st_size > 0
+
+
+def test_export_raster_to_image_creates_png():
+    """Testa a geração de imagem PNG a partir de um arquivo raster GeoTIFF."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        raster_path = Path(tmpdir) / "test_raster.tif"
+        out_png = Path(tmpdir) / "test_raster.png"
+
+        # Criar raster sintético 10x10
+        data = np.random.rand(10, 10).astype(np.float32)
+        transform = from_origin(365000, 7920000, 2.0, 2.0)
+
+        with rasterio.open(
+            raster_path,
+            "w",
+            driver="GTiff",
+            height=10,
+            width=10,
+            count=1,
+            dtype=data.dtype,
+            crs="EPSG:31984",
+            transform=transform,
+        ) as dst:
+            dst.write(data, 1)
+
+        result_path = export_raster_to_image(
+            raster_path=raster_path,
+            output_png_path=out_png,
+            title="Mapa de Teste Raster",
+            cmap="YlGn",
+        )
+
+        assert Path(result_path).exists()
+        assert Path(result_path).stat().st_size > 0
+
+
+def test_get_image_output_dir_returns_valid_path():
+    """Verifica se get_image_output_dir cria e retorna o diretório 05_Imagens_Artefatos."""
+    target_dir = get_image_output_dir()
+    assert target_dir.exists()
+    assert target_dir.name == "05_Imagens_Artefatos"

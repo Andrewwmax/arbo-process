@@ -79,6 +79,9 @@ DBSCAN_RADIUS_M: float = get_env("ARBO_DBSCAN_RADIUS", 20.0, float)
 # Tamanho da Janela Focal para Mapa de Prioridade Arbórea (priority_heatmap)
 FOCAL_WINDOW_SIZE: int = get_env("ARBO_FOCAL_WINDOW_SIZE", 15, int)
 
+# Controle de Exportação Automática de Imagens PNG de Artefatos Cartográficos
+EXPORT_MAP_IMAGES: bool = get_env("ARBO_EXPORT_MAP_IMAGES", True, bool)
+
 
 def get_output_dir(subfolder: str) -> Path:
     """Retorna o caminho absoluto do diretório de artefatos de saída em 04_Codigo_e_Processamento/02_Outputs_Produtos/."""

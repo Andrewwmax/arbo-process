@@ -74,10 +74,26 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
 - **Módulos:** `src/decision_matrix/buffers_exclusion.py`.
 - **Descrição:** Aplica a sobreposição vetorial de alta velocidade via `gpd.sjoin()` com buffers de exclusão rígida (Poste: 1,5m; Fiação: 1,5m; Tubulações: 1,0m; Bueiros: 5,0m). Se houver colisão, o operador binário zera a pontuação ($ME_p = 0$).
 
-### 🔹 Etapa 5 — Seleção e Ranqueamento Botânico por Município
-- **Especificações:** `REQ-008` e `REQ-009`.
+### 🔹 Etapa 5 — Motor de Regras Botânicas e Seleção de Espécies
+- **Especificações:** `REQ-006` e `REQ-INT-005`.
 - **Módulos:** `src/species_selection/botanical_engine.py`, `src/export/gpkg_writer.py`.
-- **Descrição:** Aplica as 5 regras de decisão botânica (Acessibilidade, Porte vs. Fiação, Sistema Radicular vs. Tubulações, Toxicidade e Drenagem Pluvial) sobre a base de espécies nativas regionalmente filtradas do município, ranqueando a **Espécie Ideal** com apoio de memoização de alta performance.
+- **Descrição:** Cruza os atributos espaciais de cada cova viável ($ME_p > 0$) com a base de 89 espécies nativas regionais (*Espécies Arbóreas Brasileiras*), selecionando a espécie nativa ideal compatível com a largura da calçada, presença de fiação e distância de tubulações subterrâneas.
+
+### 🔹 Exportação de Artefatos em Imagem PNG (`image_exporter`)
+- **Especificações:** `REQ-IMG-001` a `REQ-IMG-004` (`.specs/features/image_exporter/spec.md`).
+- **Módulos:** `src/visualization/map_styles.py` e `src/visualization/map_exporter.py`.
+- **Descrição:** Módulo **não-intrusivo e independente** que exporta automaticamente imagens PNG de alta resolução (300 DPI) para cada etapa do modelo no diretório `04_Codigo_e_Processamento/02_Outputs_Produtos/05_Imagens_Artefatos/`:
+  - `<municipio>_etapa2_pixels_vagos.png`
+  - `<municipio>_etapa2_ndvi_mascarado.png`
+  - `<municipio>_prioridade_termica.png`
+  - `<municipio>_etapa3_metrica_espacial.png`
+  - `<municipio>_etapa4_matriz_decisao.png`
+  - `<municipio>_etapa5_especies_selecionadas.png`
+- **Personalização Visual Facilitada**: Todas as paletas de cores (`YlGn`, `YlOrRd`, `viridis`, `tab20`), DPI e layouts de figuras são facilmente editáveis em `src/visualization/map_styles.py`.
+- **Controle por CLI**: A exportação de imagens está **habilitada por padrão**. Para desativar em execuções rápidas sem salvar imagens, utilize a flag `--no-export`:
+  ```bash
+  uv run python main.py --municipio saomateus --no-export
+  ```
 
 ---
 

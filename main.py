@@ -33,6 +33,7 @@ from src.config import (
     BUFFER_FIACAO_M,
     BUFFER_TUBULACAO_M,
     BUFFER_BUEIRO_M,
+    EXPORT_MAP_IMAGES,
 )
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
@@ -62,6 +63,7 @@ from src.species_selection.botanical_engine import (
     select_best_species_for_centroids,
     save_species_selection_artifact,
 )
+from src.visualization.map_exporter import export_all_pipeline_stage_maps
 from src.width_analysis.main import analyze_polygon_width
 
 logger = get_app_logger()
@@ -122,6 +124,7 @@ def run_pipeline(
     buffer_fiacao: float = BUFFER_FIACAO_M,
     buffer_tubulacao: float = BUFFER_TUBULACAO_M,
     buffer_bueiro: float = BUFFER_BUEIRO_M,
+    export_maps: bool = EXPORT_MAP_IMAGES,
 ):
     logger.runtime(f"=== INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
     validate_weights(w1=weight_sidewalk, w2=weight_post, w3=weight_powerline)
@@ -273,12 +276,30 @@ def run_pipeline(
     art_especies = save_species_selection_artifact(final_gdf, municipio_slug)
     logger.info(f"[Etapa 5 Concluída] Artefatos finais: {art_especies}")
 
+
+    # -------------------------------------------------------------------------
+    # Exportação Não-Intrusiva de Artefatos Cartográficos em Imagem PNG (300 DPI)
+    # -------------------------------------------------------------------------
+    active_params = {
+        "max_ndvi": max_ndvi,
+        "min_sidewalk_width": f"{min_sidewalk_width}m",
+        "sample_distance": f"{sample_distance}m",
+        "dbscan_radius": f"{dbscan_radius}m",
+        "focal_window": focal_window,
+        "pesos": f"({weight_sidewalk}, {weight_post}, {weight_powerline})",
+        "buffers": f"(poste:{buffer_poste}m, fiação:{buffer_fiacao}m, tubo:{buffer_tubulacao}m, bueiro:{buffer_bueiro}m)",
+    }
+    export_all_pipeline_stage_maps(
+        municipio_slug=municipio_slug,
+        export_enabled=export_maps,
+        pipeline_params=active_params,
+    )
+
     aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
     logger.runtime(
         f"=== PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
         f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
     )
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea (ENV + CLI Overrides)")
@@ -360,6 +381,12 @@ if __name__ == "__main__":
         default=BUFFER_BUEIRO_M,
         help=f"Raio do buffer de exclusão de bueiros em metros (padrão {BUFFER_BUEIRO_M}m)",
     )
+    parser.add_argument(
+        "--no-export",
+        action="store_false",
+        dest="export_maps",
+        help="Desativa a exportação automática de mapas em imagem PNG (ativada por padrão)",
+    )
     args = parser.parse_args()
 
     run_pipeline(
@@ -376,4 +403,5 @@ if __name__ == "__main__":
         buffer_fiacao=args.buffer_fiacao,
         buffer_tubulacao=args.buffer_tubulacao,
         buffer_bueiro=args.buffer_bueiro,
+        export_maps=args.export_maps,
     )
