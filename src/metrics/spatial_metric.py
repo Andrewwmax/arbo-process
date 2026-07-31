@@ -46,11 +46,14 @@ def calculate_spatial_metric_value(
     d_p: float,
     d_re: float,
     collisions: List[int],
+    w1: float = WEIGHT_SIDEWALK_WIDTH,
+    w2: float = WEIGHT_POST_DISTANCE,
+    w3: float = WEIGHT_POWERLINE_DIST,
 ) -> float:
     """
     Calcula a nota da Métrica Espacial (ME_p) de 0 a 100 para um ponto/centroide de cova.
     """
-    validate_weights()
+    validate_weights(w1=w1, w2=w2, w3=w3)
     
     collision_operator = 1
     for c in collisions:
@@ -66,9 +69,9 @@ def calculate_spatial_metric_value(
     norm_dre = normalize_linear(d_re, LIMIAR_MIN_FIACAO, LIMIAR_IDEAL_FIACAO)
     
     weighted_score = (
-        WEIGHT_SIDEWALK_WIDTH * norm_lc +
-        WEIGHT_POST_DISTANCE * norm_dp +
-        WEIGHT_POWERLINE_DIST * norm_dre
+        w1 * norm_lc +
+        w2 * norm_dp +
+        w3 * norm_dre
     )
     
     final_score = round(weighted_score * 100.0, 2)

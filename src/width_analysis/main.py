@@ -39,7 +39,7 @@ def analyze_polygon_width(
     """
     Executa o fluxo completo de cálculo de largura local para TODAS as feições de calçada do GeoPackage.
     """
-    logger.runtime(f"[width_analysis] Iniciando análise de largura em todas as feições de: {input_path}")
+    logger.info(f"[WIDTH ANALYSIS] Iniciando análise de largura em todas as feições de: {input_path}")
     
     # 1. Carregamento de todas as feições de polígono de calçada
     polygons = load_all_polygons(input_path)
@@ -110,8 +110,8 @@ def analyze_polygon_width(
     export_table(all_measurements, output_csv_path)
 
     avg_width = pts_gdf["largura_m"].mean() if not pts_gdf.empty else 0.0
-    logger.runtime(
-        f"[width_analysis] Concluído com sucesso! {len(all_measurements)} seções analisadas em {len(polygons)} calçadas. "
+    logger.info(
+        f"[WIDTH ANALYSIS] Concluído com sucesso! {len(all_measurements)} seções analisadas em {len(polygons)} calçadas. "
         f"Largura média: {avg_width:.2f}m. Artefato: {output_gpkg_path}"
     )
 

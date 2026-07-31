@@ -16,9 +16,24 @@ import geopandas as gpd
 from pathlib import Path
 from typing import Dict, Optional, List
 
-
 from utils import find_first_file, find_matching_file
-from src.config import validate_weights, DEFAULT_CRS, get_output_dir, DBSCAN_RADIUS_M, FOCAL_WINDOW_SIZE
+from src.config import (
+    validate_weights,
+    DEFAULT_CRS,
+    get_output_dir,
+    MAX_NDVI_THRESHOLD,
+    MIN_SIDEWALK_WIDTH,
+    SAMPLE_DISTANCE,
+    DBSCAN_RADIUS_M,
+    FOCAL_WINDOW_SIZE,
+    WEIGHT_SIDEWALK_WIDTH,
+    WEIGHT_POST_DISTANCE,
+    WEIGHT_POWERLINE_DIST,
+    BUFFER_POSTE_M,
+    BUFFER_FIACAO_M,
+    BUFFER_TUBULACAO_M,
+    BUFFER_BUEIRO_M,
+)
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
@@ -48,14 +63,6 @@ from src.species_selection.botanical_engine import (
     save_species_selection_artifact,
 )
 from src.width_analysis.main import analyze_polygon_width
-
-# Inicialização do Logger Centralizado conforme logging-master
-# logger = LoggerManager(
-#     name="arbo_process",
-#     level=LoggerManager.INFO,
-#     log_file="src/logs/info.log",
-#     console=True,
-# ).get_logger()
 
 logger = get_app_logger()
 
@@ -103,11 +110,21 @@ def resolve_municipality_data_paths(base_dir: Path, municipio_slug: str) -> Dict
 
 def run_pipeline(
     municipio_slug: str,
+    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
+    sample_distance: float = SAMPLE_DISTANCE,
     dbscan_radius: float = DBSCAN_RADIUS_M,
     focal_window: int = FOCAL_WINDOW_SIZE,
+    weight_sidewalk: float = WEIGHT_SIDEWALK_WIDTH,
+    weight_post: float = WEIGHT_POST_DISTANCE,
+    weight_powerline: float = WEIGHT_POWERLINE_DIST,
+    buffer_poste: float = BUFFER_POSTE_M,
+    buffer_fiacao: float = BUFFER_FIACAO_M,
+    buffer_tubulacao: float = BUFFER_TUBULACAO_M,
+    buffer_bueiro: float = BUFFER_BUEIRO_M,
 ):
     logger.runtime(f"=== INICIANDO PIPELINE DE SELEÇÃO ARBÓREA: {municipio_slug.upper()} ===")
-    validate_weights()
+    validate_weights(w1=weight_sidewalk, w2=weight_post, w3=weight_powerline)
 
     base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
     paths = resolve_municipality_data_paths(base_dir, municipio_slug)
@@ -141,16 +158,16 @@ def run_pipeline(
     logger.info("Etapa 2: Executando análise automática da largura local das calçadas (width_analysis)...")
     width_res = analyze_polygon_width(
         input_path=str(paths["calcada_gpkg"]),
-        sample_distance=2.0,
+        sample_distance=sample_distance,
     )
     width_pts_gdf = width_res.get("points_gdf")
 
-    logger.info("Etapa 2: Processando raster GeoTIFF e aplicando corte de NDVI (< 0.3) com L_c local exata...")
+    logger.info(f"Etapa 2: Processando raster GeoTIFF e aplicando corte de NDVI (< {max_ndvi}) com L_c local exata...")
     vagos_gdf = process_ndvi_tif_file(
         tif_path=str(paths["raster_tif"]),
         sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
-        max_ndvi=0.3,
-        min_sidewalk_width=1.5,
+        max_ndvi=max_ndvi,
+        min_sidewalk_width=min_sidewalk_width,
         width_pts_gdf=width_pts_gdf,
     )
     
@@ -170,7 +187,7 @@ def run_pipeline(
         tif_path=str(paths["raster_tif"]),
         sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
         output_tif_path=output_tif_path,
-        max_ndvi=0.3,
+        max_ndvi=max_ndvi,
     )
     logger.info(f"[Etapa 2 Concluída] Artefato físico raster GeoTIFF mascarado: {output_tif_path}")
 
@@ -214,6 +231,9 @@ def run_pipeline(
             d_p=row["d_p"],
             d_re=row["d_re"],
             collisions=[1, 1, 1],
+            w1=weight_sidewalk,
+            w2=weight_post,
+            w3=weight_powerline,
         )
         for _, row in vagos_gdf.iterrows()
     ]
@@ -228,9 +248,9 @@ def run_pipeline(
     
     buffers_dict = {}
     if postes_gdf is not None:
-        buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=1.5)
+        buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=buffer_poste)
     if fiacao_gdf is not None:
-        buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=1.5)
+        buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=buffer_fiacao)
 
     if paths["esgoto_gpkg"] or paths["agua_gpkg"]:
         pipe_gdfs = []
@@ -239,7 +259,7 @@ def run_pipeline(
         if paths["agua_gpkg"]:
             pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
         tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
-        buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=1.0)
+        buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
 
     evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
     art_matriz = save_decision_matrix_artifact(evaluated_gdf, buffers_dict, municipio_slug)
@@ -261,28 +281,99 @@ def run_pipeline(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea")
+    parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea (ENV + CLI Overrides)")
     parser.add_argument(
         "--municipio",
         choices=MUNICIPALITY_SLUGS,
         default="saomateus",
-        help="Município a processar",
+        help="Município a processar (saomateus, colatina, linhares, vitoria)",
+    )
+    parser.add_argument(
+        "--max-ndvi",
+        type=float,
+        default=MAX_NDVI_THRESHOLD,
+        help=f"Corte máximo de NDVI para cova vaga (padrão {MAX_NDVI_THRESHOLD})",
+    )
+    parser.add_argument(
+        "--min-sidewalk-width",
+        type=float,
+        default=MIN_SIDEWALK_WIDTH,
+        help=f"Largura mínima de calçada transitável em metros (padrão {MIN_SIDEWALK_WIDTH}m)",
+    )
+    parser.add_argument(
+        "--sample-distance",
+        type=float,
+        default=SAMPLE_DISTANCE,
+        help=f"Passo de amostragem na calçada em metros (padrão {SAMPLE_DISTANCE}m)",
     )
     parser.add_argument(
         "--dbscan-radius",
         type=float,
         default=DBSCAN_RADIUS_M,
-        help="Raio espacial do DBSCAN em metros para agrupamento e consolidação de covas (padrão 20.0m)",
+        help=f"Raio do DBSCAN em metros para agrupamento de covas (padrão {DBSCAN_RADIUS_M}m)",
     )
     parser.add_argument(
         "--focal-window",
         type=int,
         default=FOCAL_WINDOW_SIZE,
-        help="Tamanho da janela focal em pixels para o mapa de prioridade arbórea (padrão lido de FOCAL_WINDOW_SIZE ou 15)",
+        help=f"Janela focal em pixels para mapa de prioridade (padrão {FOCAL_WINDOW_SIZE})",
+    )
+    parser.add_argument(
+        "--weight-sidewalk",
+        type=float,
+        default=WEIGHT_SIDEWALK_WIDTH,
+        help=f"Peso w1 da largura da calçada (padrão {WEIGHT_SIDEWALK_WIDTH})",
+    )
+    parser.add_argument(
+        "--weight-post",
+        type=float,
+        default=WEIGHT_POST_DISTANCE,
+        help=f"Peso w2 da distância ao poste (padrão {WEIGHT_POST_DISTANCE})",
+    )
+    parser.add_argument(
+        "--weight-powerline",
+        type=float,
+        default=WEIGHT_POWERLINE_DIST,
+        help=f"Peso w3 da distância à fiação (padrão {WEIGHT_POWERLINE_DIST})",
+    )
+    parser.add_argument(
+        "--buffer-poste",
+        type=float,
+        default=BUFFER_POSTE_M,
+        help=f"Raio do buffer de exclusão de postes em metros (padrão {BUFFER_POSTE_M}m)",
+    )
+    parser.add_argument(
+        "--buffer-fiacao",
+        type=float,
+        default=BUFFER_FIACAO_M,
+        help=f"Raio do buffer de exclusão de fiação em metros (padrão {BUFFER_FIACAO_M}m)",
+    )
+    parser.add_argument(
+        "--buffer-tubulacao",
+        type=float,
+        default=BUFFER_TUBULACAO_M,
+        help=f"Raio do buffer de exclusão de tubulações em metros (padrão {BUFFER_TUBULACAO_M}m)",
+    )
+    parser.add_argument(
+        "--buffer-bueiro",
+        type=float,
+        default=BUFFER_BUEIRO_M,
+        help=f"Raio do buffer de exclusão de bueiros em metros (padrão {BUFFER_BUEIRO_M}m)",
     )
     args = parser.parse_args()
+
     run_pipeline(
-        args.municipio,
+        municipio_slug=args.municipio,
+        max_ndvi=args.max_ndvi,
+        min_sidewalk_width=args.min_sidewalk_width,
+        sample_distance=args.sample_distance,
         dbscan_radius=args.dbscan_radius,
         focal_window=args.focal_window,
+        weight_sidewalk=args.weight_sidewalk,
+        weight_post=args.weight_post,
+        weight_powerline=args.weight_powerline,
+        buffer_poste=args.buffer_poste,
+        buffer_fiacao=args.buffer_fiacao,
+        buffer_tubulacao=args.buffer_tubulacao,
+        buffer_bueiro=args.buffer_bueiro,
     )

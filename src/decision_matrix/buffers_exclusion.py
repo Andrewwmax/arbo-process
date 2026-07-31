@@ -10,10 +10,6 @@ from typing import Dict
 from pathlib import Path
 import geopandas as gpd
 from src.config import (
-    BUFFER_POSTE_M,
-    BUFFER_FIACAO_M,
-    BUFFER_TUBULACAO_M,
-    BUFFER_BUEIRO_M,
     get_output_dir,
 )
 from src.logs.the_logger import get_app_logger

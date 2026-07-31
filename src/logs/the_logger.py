@@ -161,7 +161,7 @@ class LoggerManager:
 def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.log") -> logging.Logger:
     logger = LoggerManager(
         name=name,
-        level=LoggerManager.DEBUG,
+        level=LoggerManager.INFO,
         log_file=log_file,
         rotation_type="size",  # ou "time"
         console=True,

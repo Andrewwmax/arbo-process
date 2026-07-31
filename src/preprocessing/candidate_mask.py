@@ -16,7 +16,12 @@ from rasterio.mask import mask as rasterio_mask
 from rasterio.transform import Affine
 from shapely.geometry import Polygon, Point
 
-from src.config import LIMIAR_MIN_CALCADA, DEFAULT_CRS, get_output_dir
+from src.config import (
+    MAX_NDVI_THRESHOLD,
+    MIN_SIDEWALK_WIDTH,
+    DEFAULT_CRS,
+    get_output_dir,
+)
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -69,8 +74,8 @@ def extract_vacant_centroids_from_raster_data(
     transform: Affine,
     crs: str,
     sidewalk_gdf: gpd.GeoDataFrame,
-    max_ndvi: float = 0.3,
-    min_sidewalk_width: float = LIMIAR_MIN_CALCADA,
+    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> gpd.GeoDataFrame:
     """
@@ -120,8 +125,8 @@ def extract_vacant_centroids_from_raster_data(
 def process_ndvi_tif_file(
     tif_path: str,
     sidewalk_gpkg_path: Optional[str] = None,
-    max_ndvi: float = 0.3,
-    min_sidewalk_width: float = LIMIAR_MIN_CALCADA,
+    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> gpd.GeoDataFrame:
     """
@@ -173,7 +178,7 @@ def export_masked_ndvi_tif(
     tif_path: str,
     sidewalk_gpkg_path: Optional[str],
     output_tif_path: str,
-    max_ndvi: float = 0.3,
+    max_ndvi: float = MAX_NDVI_THRESHOLD,
 ) -> str:
     """
     Gera e salva a imagem raster GeoTIFF com a máscara de NDVI (< max_ndvi) e recorte de calçada,
@@ -229,8 +234,8 @@ def export_masked_ndvi_tif(
 
 def filter_vacant_centroids(
     centroids_gdf: gpd.GeoDataFrame,
-    max_ndvi: float = 0.3,
-    min_sidewalk_width: float = LIMIAR_MIN_CALCADA,
+    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
 ) -> gpd.GeoDataFrame:
     """
     Filtra centroides de cova candidatos atendendo aos critérios de NDVI e largura de calçada.

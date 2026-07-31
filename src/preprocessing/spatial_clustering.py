@@ -76,8 +76,8 @@ def consolidate_cluster_representatives(
                 selected_rows.append(rows_list[i])
 
     consolidated_gdf = gpd.GeoDataFrame(selected_rows, crs=centroids_gdf.crs)
-    logger.runtime(
-        f"[Consolidação Espacial] {len(centroids_gdf)} pixels vagos reduzidos para "
+    logger.info(
+        f"[CONSOLIDAÇÃO ESPACIAL] {len(centroids_gdf)} pixels vagos reduzidos para "
         f"{len(consolidated_gdf)} covas consolidadas com espaçamento mínimo estrito de {min_distance}m."
     )
     return consolidated_gdf
