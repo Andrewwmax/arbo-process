@@ -2,24 +2,52 @@
 Módulo de Estilos Cartográficos e Temas Visuais (map_styles).
 
 Centraliza todas as configurações visuais, paletas de cores, parâmetros de plotagem,
-DPI, tamanhos de marcadores e layout de mapas exportados em imagens PNG.
+DPI, tamanhos de marcadores, zorders e layout de mapas exportados em PNG, PDF e SVG.
 """
 
 from typing import Dict, Any
 
-# Configurações de Renderização Geral
+# Configurações de Renderização Geral e Layout
 MAP_RENDER_CONFIG: Dict[str, Any] = {
     "dpi": 300,
     "figsize": (12, 10),
-    "bg_color": "#f8f9fa",
-    "grid_color": "#e0e0e0",
-    "grid_alpha": 0.5,
-    "title_fontsize": 14,
+    "bg_color": "#ffffff",
+    "grid_color": "#b0bec5",
+    "grid_alpha": 0.35,
+    "grid_linestyle": "--",
+    "title_fontsize": 15,
     "subtitle_fontsize": 11,
     "font_family": "sans-serif",
 }
 
-# Paletas de Cores por Tipo de Camada Cartográfica
+# Referencial Cartográfico no Rodapé
+CRS_FOOTER_STRING: str = "SIRGAS 2000 / UTM Zona 24S — EPSG:31984"
+
+# Formatos de Exportação Multi-Artefato
+OUTPUT_FORMATS = [".png", ".pdf", ".svg"]
+
+# Ordenação de Camadas Cartográficas (zorder)
+ZORDER: Dict[str, int] = {
+    "raster": 1,
+    "sidewalk": 2,
+    "buffers": 3,
+    "lines": 4,
+    "centroids": 5,
+    "labels": 6,
+    "north_arrow": 7,
+    "scalebar": 7,
+    "legend": 8,
+    "inset_map": 9,
+    "neatline": 10,
+}
+
+# Moldura Cartográfica (Neatline)
+NEATLINE_CONFIG: Dict[str, Any] = {
+    "color": "#111111",
+    "linewidth": 1.0,
+}
+
+# Paletas de Cores por Tipo de Camada Cartográfica (Cientificamente Aprovadas)
 COLOR_PALETTES: Dict[str, str] = {
     "ndvi": "YlGn",                  # Verde contínuo para cobertura de vegetação
     "priority": "YlOrRd",            # Amarelo -> Laranja -> Vermelho para prioridade térmica
@@ -30,38 +58,56 @@ COLOR_PALETTES: Dict[str, str] = {
 # Estilos de Camadas Vetoriais e Infraestrutura Cinza
 VECTOR_STYLES: Dict[str, Dict[str, Any]] = {
     "sidewalk": {
-        "color": "#7f8c8d",
-        "linewidth": 0.8,
-        "alpha": 0.6,
+        "color": "#607d8b",
+        "linewidth": 0.9,
+        "alpha": 0.7,
         "label": "Alinhamento de Calçada",
+        "zorder": ZORDER["sidewalk"],
     },
     "vacant_centroid": {
-        "color": "#27ae60",
-        "markersize": 25,
-        "edgecolor": "#1e8449",
-        "linewidth": 0.5,
-        "alpha": 0.9,
-        "label": "Cova Vaga Candidata",
-    },
-    "post_buffer": {
-        "color": "#e74c3c",
-        "alpha": 0.3,
-        "label": "Buffer de Poste (1.5m)",
-    },
-    "powerline_buffer": {
-        "color": "#f39c12",
-        "alpha": 0.3,
-        "label": "Buffer de Fiação Aérea (1.5m)",
-    },
-    "pipe_buffer": {
-        "color": "#2980b9",
-        "alpha": 0.3,
-        "label": "Buffer de Tubulação Subterrânea (1.0m)",
-    },
-    "selected_trees": {
-        "markersize": 35,
-        "edgecolor": "#2c3e50",
+        "color": "#2e7d32",
+        "markersize": 30,
+        "edgecolor": "#1b5e20",
         "linewidth": 0.6,
         "alpha": 0.95,
+        "label": "Cova Vaga Candidata",
+        "zorder": ZORDER["centroids"],
     },
+    "post_buffer": {
+        "color": "#d32f2f",
+        "alpha": 0.35,
+        "label": "Buffer de Poste (1.5m)",
+        "zorder": ZORDER["buffers"],
+    },
+    "powerline_buffer": {
+        "color": "#f57c00",
+        "alpha": 0.35,
+        "label": "Buffer de Fiação Aérea (1.5m)",
+        "zorder": ZORDER["buffers"],
+    },
+    "pipe_buffer": {
+        "color": "#1976d2",
+        "alpha": 0.35,
+        "label": "Buffer de Tubulação Subterrânea (1.0m)",
+        "zorder": ZORDER["buffers"],
+    },
+    "selected_trees": {
+        "markersize": 40,
+        "edgecolor": "#263238",
+        "linewidth": 0.7,
+        "alpha": 0.95,
+        "zorder": ZORDER["centroids"],
+    },
+}
+
+# Estilo dos Minimapas de Contexto (Estado ES e Município)
+INSET_MAP_CONFIG: Dict[str, Any] = {
+    "state_bg_color": "#eceff1",
+    "state_edge_color": "#b0bec5",
+    "municipality_bg_color": "#cfd8dc",
+    "municipality_edge_color": "#78909c",
+    "study_area_fill": "#d32f2f",
+    "study_area_edge": "#9a0007",
+    "alpha": 0.85,
+    "border_linewidth": 0.8,
 }

@@ -1,12 +1,12 @@
 """
-Orquestrador de Exportação de Mapas em Imagem (map_exporter).
+Orquestrador de Exportação de Mapas Cartográficos (map_exporter.py).
 
-Renderiza e exporta imagens de alta resolução (PNG 300 DPI) para cada etapa
-do modelo de arborização urbana sem alterar os arquivos vetoriais ou matriciais de origem.
+Renderiza e exporta mapas em conformidade com padrões cartográficos profissionais (PNG 300 DPI, PDF e SVG)
+para artigos científicos, relatórios técnicos e apresentações.
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Tuple
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -15,7 +15,23 @@ from rasterio.plot import show
 
 from src.config import get_output_dir, EXPORT_MAP_IMAGES
 from src.logs.the_logger import get_app_logger
-from src.visualization.map_styles import MAP_RENDER_CONFIG, COLOR_PALETTES, VECTOR_STYLES
+from src.visualization.map_styles import (
+    MAP_RENDER_CONFIG,
+    NEATLINE_CONFIG,
+    COLOR_PALETTES,
+    VECTOR_STYLES,
+    CRS_FOOTER_STRING,
+    OUTPUT_FORMATS,
+    ZORDER,
+)
+from src.visualization.carto_elements import (
+    adicionar_neatline,
+    formatar_eixos_geograficos,
+    adicionar_escala,
+    adicionar_rosa_dos_ventos,
+    adicionar_minimapa_contexto,
+    adicionar_rodape_cartografico,
+)
 
 logger = get_app_logger()
 
@@ -25,22 +41,52 @@ def get_image_output_dir() -> Path:
     return get_output_dir("05_Imagens_Artefatos")
 
 
-def export_vector_gdf_to_image(
+def configurar_figura() -> Tuple[plt.Figure, plt.Axes]:
+    """Cria e inicializa a figura Matplotlib com fundo branco e proporções cartográficas."""
+    fig, ax = plt.subplots(
+        figsize=MAP_RENDER_CONFIG["figsize"], dpi=MAP_RENDER_CONFIG["dpi"]
+    )
+    ax.set_facecolor(MAP_RENDER_CONFIG["bg_color"])
+    return fig, ax
+
+
+def plotar_raster(
+    ax: plt.Axes,
+    raster_path: Path,
+    cmap: str = "YlGn",
+    vmin: Optional[float] = None,
+    vmax: Optional[float] = None,
+) -> Tuple[np.ndarray, Tuple[float, float, float, float]]:
+    """Lê e plota uma camada raster GeoTIFF no eixo principal."""
+    with rasterio.open(raster_path) as src:
+        arr = src.read(1)
+        bounds = (src.bounds.left, src.bounds.bottom, src.bounds.right, src.bounds.top)
+
+        arr_masked = np.ma.masked_invalid(arr)
+        if src.nodata is not None:
+            arr_masked = np.ma.masked_equal(arr_masked, src.nodata)
+
+        im = ax.imshow(
+            arr_masked,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            extent=[bounds[0], bounds[2], bounds[1], bounds[3]],
+            zorder=ZORDER["raster"],
+        )
+        return im, bounds
+
+
+def plotar_vetores(
+    ax: plt.Axes,
+    fig: plt.Figure,
     gdf: gpd.GeoDataFrame,
-    output_png_path: Path,
-    title: str,
     column: Optional[str] = None,
     cmap: str = "viridis",
-    legend: bool = True,
+    cbar_label: str = "Métrica Espacial (ME_p 0 a 100)",
     bg_gdf: Optional[gpd.GeoDataFrame] = None,
-    note: Optional[str] = None,
-) -> str:
-    """
-    Renderiza um GeoDataFrame como mapa vetorial PNG de alta qualidade.
-    """
-    fig, ax = plt.subplots(figsize=MAP_RENDER_CONFIG["figsize"], dpi=MAP_RENDER_CONFIG["dpi"])
-    ax.set_facecolor(MAP_RENDER_CONFIG["bg_color"])
-
+) -> Tuple[float, float, float, float]:
+    """Plota camadas vetoriais e gerencia barras de cores (para numéricos) e legendas (para categóricos/camadas)."""
     if bg_gdf is not None and not bg_gdf.empty:
         bg_gdf.plot(
             ax=ax,
@@ -48,51 +94,154 @@ def export_vector_gdf_to_image(
             linewidth=VECTOR_STYLES["sidewalk"]["linewidth"],
             alpha=VECTOR_STYLES["sidewalk"]["alpha"],
             label=VECTOR_STYLES["sidewalk"]["label"],
+            zorder=VECTOR_STYLES["sidewalk"]["zorder"],
         )
 
     if not gdf.empty:
         if column and column in gdf.columns:
-            gdf.plot(
-                ax=ax,
-                column=column,
-                cmap=cmap,
-                legend=legend,
-                markersize=VECTOR_STYLES["vacant_centroid"]["markersize"],
-                alpha=VECTOR_STYLES["vacant_centroid"]["alpha"],
-            )
+            # Verificar se a coluna é numérica ou categórica
+            is_numeric = np.issubdtype(gdf[column].dtype, np.number)
+
+            if is_numeric:
+                vmin = float(gdf[column].min()) if not gdf[column].empty else 0.0
+                vmax = float(gdf[column].max()) if not gdf[column].empty else 100.0
+                if vmin == vmax:
+                    vmin, vmax = 0.0, 100.0
+
+                gdf.plot(
+                    ax=ax,
+                    column=column,
+                    cmap=cmap,
+                    vmin=vmin,
+                    vmax=vmax,
+                    markersize=VECTOR_STYLES["vacant_centroid"]["markersize"],
+                    alpha=VECTOR_STYLES["vacant_centroid"]["alpha"],
+                    zorder=VECTOR_STYLES["vacant_centroid"]["zorder"],
+                )
+
+                # Criar colorbar vetorial para a métrica numérica (ex: ME_p)
+                sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=vmin, vmax=vmax))
+                sm._A = []
+                cbar = fig.colorbar(sm, ax=ax, fraction=0.036, pad=0.04, shrink=0.8)
+                cbar.set_label(cbar_label, fontsize=10, labelpad=8)
+                cbar.ax.tick_params(labelsize=9)
+
+            else:
+                # Coluna categórica (ex: nome da espécie)
+                gdf.plot(
+                    ax=ax,
+                    column=column,
+                    cmap=cmap,
+                    categorical=True,
+                    legend=True,
+                    legend_kwds={
+                        "loc": "lower right",
+                        "framealpha": 0.95,
+                        "title": column.replace("_", " ").title(),
+                        "fontsize": 8,
+                        "title_fontsize": 9,
+                    },
+                    markersize=VECTOR_STYLES["vacant_centroid"]["markersize"],
+                    alpha=VECTOR_STYLES["vacant_centroid"]["alpha"],
+                    zorder=VECTOR_STYLES["vacant_centroid"]["zorder"],
+                )
         else:
+            # Sem coluna específica: plotar centroides e criar legenda manual de camadas
             gdf.plot(
                 ax=ax,
                 color=VECTOR_STYLES["vacant_centroid"]["color"],
                 markersize=VECTOR_STYLES["vacant_centroid"]["markersize"],
                 edgecolor=VECTOR_STYLES["vacant_centroid"]["edgecolor"],
                 alpha=VECTOR_STYLES["vacant_centroid"]["alpha"],
+                zorder=VECTOR_STYLES["vacant_centroid"]["zorder"],
             )
 
+            # Legenda manual de elementos das camadas vetoriais
+            legend_elements = [
+                plt.Line2D([0], [0], color=VECTOR_STYLES["sidewalk"]["color"], lw=1.5, label="Alinhamento de Calçada"),
+                plt.Line2D([0], [0], marker="o", color="w", label="Cova Vaga Candidata",
+                           markerfacecolor=VECTOR_STYLES["vacant_centroid"]["color"], markersize=8),
+            ]
+            leg = ax.legend(
+                handles=legend_elements,
+                loc="lower right",
+                facecolor="#ffffff",
+                edgecolor="#cccccc",
+                framealpha=0.95,
+                fontsize=9,
+            )
+            leg.set_zorder(ZORDER["legend"])
+
+    bounds = tuple(gdf.total_bounds) if not gdf.empty else (0, 0, 100, 100)
+    return bounds
+
+
+def adicionar_colorbar(fig: plt.Figure, ax: plt.Axes, im: Any, label: str) -> None:
+    """Adiciona barra de cores proporcional para dados contínuos/rasters."""
+    cbar = fig.colorbar(im, ax=ax, fraction=0.036, pad=0.04, shrink=0.8)
+    cbar.set_label(label, fontsize=10, labelpad=8)
+    cbar.ax.tick_params(labelsize=9)
+
+
+def formatar_eixos(ax: plt.Axes, bounds_utm: Tuple[float, float, float, float], title: str) -> None:
+    """Aplica o título cartográfico, neatline e formatação dos eixos em graus geográficos."""
     ax.set_title(title, fontsize=MAP_RENDER_CONFIG["title_fontsize"], fontweight="bold", pad=15)
-    ax.set_axis_off()
+    formatar_eixos_geograficos(ax, bounds_utm)
+    adicionar_neatline(ax, linewidth=NEATLINE_CONFIG["linewidth"], color=NEATLINE_CONFIG["color"])
 
-    if note:
-        fig.text(
-            0.5,
-            0.01,
-            note,
-            ha="center",
-            va="bottom",
-            fontsize=8,
-            style="italic",
-            color="#2c3e50",
-            bbox=dict(boxstyle="round,pad=0.5", facecolor="#f8f9fa", edgecolor="#bdc3c7", alpha=0.9),
-        )
 
-    plt.tight_layout()
+def salvar_figura(fig: plt.Figure, output_base_path: Path) -> str:
+    """
+    Exporta o mapa final nos formatos PNG (300 DPI), PDF vetorial e SVG.
+    """
+    output_base_path.parent.mkdir(parents=True, exist_ok=True)
+    base_no_ext = output_base_path.with_suffix("")
 
-    output_png_path.parent.mkdir(parents=True, exist_ok=True)
-    plt.savefig(output_png_path, dpi=MAP_RENDER_CONFIG["dpi"], bbox_inches="tight", facecolor="white")
+    # Exportar PNG (300 DPI)
+    png_path = base_no_ext.with_suffix(".png")
+    fig.savefig(png_path, dpi=MAP_RENDER_CONFIG["dpi"], bbox_inches="tight", facecolor="white")
+
+    # Exportar PDF (Vetorial)
+    pdf_path = base_no_ext.with_suffix(".pdf")
+    fig.savefig(pdf_path, bbox_inches="tight", facecolor="white")
+
+    # Exportar SVG
+    svg_path = base_no_ext.with_suffix(".svg")
+    fig.savefig(svg_path, bbox_inches="tight", facecolor="white")
+
     plt.close(fig)
+    logger.info(f"[image_exporter] Artefato cartográfico exportado em PNG/PDF/SVG: {png_path}")
+    return str(png_path)
 
-    logger.info(f"[image_exporter] Imagem PNG exportada com sucesso: {output_png_path}")
-    return str(output_png_path)
+
+def export_vector_gdf_to_image(
+    gdf: gpd.GeoDataFrame,
+    output_png_path: Path,
+    title: str,
+    column: Optional[str] = None,
+    cmap: str = "viridis",
+    cbar_label: str = "Métrica Espacial (ME_p 0 a 100)",
+    legend: bool = True,
+    bg_gdf: Optional[gpd.GeoDataFrame] = None,
+    note: Optional[str] = None,
+    municipio_slug: Optional[str] = None,
+) -> str:
+    """
+    Renderiza um GeoDataFrame seguindo o fluxo de funções cartográficas modulares.
+    """
+    fig, ax = configurar_figura()
+    bounds = plotar_vetores(ax, fig, gdf, column=column, cmap=cmap, cbar_label=cbar_label, bg_gdf=bg_gdf)
+
+    adicionar_escala(ax)
+    adicionar_rosa_dos_ventos(ax)
+
+    if municipio_slug:
+        adicionar_minimapa_contexto(fig, ax, municipio_slug, bounds)
+
+    formatar_eixos(ax, bounds, title)
+    adicionar_rodape_cartografico(fig, params_note=note)
+
+    return salvar_figura(fig, output_png_path)
 
 
 def export_raster_to_image(
@@ -102,37 +251,32 @@ def export_raster_to_image(
     cmap: str = "YlGn",
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
+    cbar_label: str = "Valor",
+    municipio_slug: Optional[str] = None,
 ) -> str:
     """
-    Renderiza um raster GeoTIFF como mapa PNG.
+    Renderiza um raster GeoTIFF como mapa cartográfico PNG/PDF/SVG.
     """
     if not raster_path.exists():
-        logger.warning(f"[image_exporter] Raster não encontrado para exportação: {raster_path}")
+        logger.warning(
+            f"[image_exporter] Raster não encontrado para exportação: {raster_path}"
+        )
         return ""
 
-    with rasterio.open(raster_path) as src:
-        arr = src.read(1)
-        fig, ax = plt.subplots(figsize=MAP_RENDER_CONFIG["figsize"], dpi=MAP_RENDER_CONFIG["dpi"])
-        ax.set_facecolor(MAP_RENDER_CONFIG["bg_color"])
+    fig, ax = configurar_figura()
+    im, bounds = plotar_raster(ax, raster_path, cmap=cmap, vmin=vmin, vmax=vmax)
 
-        # Mascarar nodata / NaNs
-        arr_masked = np.ma.masked_invalid(arr)
-        if src.nodata is not None:
-            arr_masked = np.ma.masked_equal(arr_masked, src.nodata)
+    adicionar_colorbar(fig, ax, im, cbar_label)
+    adicionar_escala(ax)
+    adicionar_rosa_dos_ventos(ax)
 
-        im = ax.imshow(arr_masked, cmap=cmap, vmin=vmin, vmax=vmax)
-        plt.colorbar(im, ax=ax, fraction=0.036, pad=0.04)
+    if municipio_slug:
+        adicionar_minimapa_contexto(fig, ax, municipio_slug, bounds)
 
-        ax.set_title(title, fontsize=MAP_RENDER_CONFIG["title_fontsize"], fontweight="bold", pad=15)
-        ax.set_axis_off()
-        plt.tight_layout()
+    formatar_eixos(ax, bounds, title)
+    adicionar_rodape_cartografico(fig)
 
-        output_png_path.parent.mkdir(parents=True, exist_ok=True)
-        plt.savefig(output_png_path, dpi=MAP_RENDER_CONFIG["dpi"], bbox_inches="tight", facecolor="white")
-        plt.close(fig)
-
-    logger.info(f"[image_exporter] Imagem raster PNG exportada com sucesso: {output_png_path}")
-    return str(output_png_path)
+    return salvar_figura(fig, output_png_path)
 
 
 def export_all_pipeline_stage_maps(
@@ -141,10 +285,12 @@ def export_all_pipeline_stage_maps(
     pipeline_params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, str]:
     """
-    Varre os artefatos gerados no diretório 02_Outputs_Produtos/ e exporta os mapas em PNG de alta resolução.
+    Varre os artefatos gerados em 02_Outputs_Produtos/ e exporta os mapas em PNG (300 DPI), PDF e SVG.
     """
     if not export_enabled or not EXPORT_MAP_IMAGES:
-        logger.info(f"[image_exporter] Exportação de mapas desativada (--no-export). Pulando renderização.")
+        logger.info(
+            f"[image_exporter] Exportação de mapas desativada (--no-export). Pulando renderização."
+        )
         return {}
 
     img_dir = get_image_output_dir()
@@ -152,55 +298,94 @@ def export_all_pipeline_stage_maps(
 
     params_note = None
     if pipeline_params:
-        params_note = "Parâmetros Utilizados na Simulação: " + " | ".join(
+        params_note = "Parâmetros da Simulação: " + " | ".join(
             f"{k}: {v}" for k, v in pipeline_params.items()
         )
 
     # 1. Etapa 2: Pixels Vagos
-    pixels_vagos_gpkg = get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
+    pixels_vagos_gpkg = (
+        get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
+    )
     if pixels_vagos_gpkg.exists():
         gdf = gpd.read_file(pixels_vagos_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa2_pixels_vagos.png"
         rendered_images["etapa2_pixels_vagos"] = export_vector_gdf_to_image(
-            gdf, out_png, f"Etapa 2: Pixels Vagos Consolidados — {municipio_slug.upper()}"
+            gdf,
+            out_png,
+            f"Etapa 2: Pixels Vagos Consolidados — {municipio_slug.upper()}",
+            municipio_slug=municipio_slug,
         )
 
     # 2. Etapa 2: GeoTIFF NDVI Mascarado
-    ndvi_tif = get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif"
+    ndvi_tif = (
+        get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif"
+    )
     if ndvi_tif.exists():
         out_png = img_dir / f"{municipio_slug}_etapa2_ndvi_mascarado.png"
         rendered_images["etapa2_ndvi_mascarado"] = export_raster_to_image(
-            ndvi_tif, out_png, f"Etapa 2: Cobertura Vegetal NDVI Mascarada — {municipio_slug.upper()}", cmap=COLOR_PALETTES["ndvi"]
+            ndvi_tif,
+            out_png,
+            f"Etapa 2: Cobertura Vegetal NDVI Mascarada — {municipio_slug.upper()}",
+            cmap=COLOR_PALETTES["ndvi"],
+            cbar_label="Índice NDVI",
+            municipio_slug=municipio_slug,
         )
 
     # 3. Etapa 2 Extra: Mapa de Calor de Prioridade Térmica (PI)
-    priority_tif = get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}.tif"
+    priority_tif = (
+        get_output_dir("01_Pixels_Vagos")
+        / f"mapa_prioridade_arborizacao_{municipio_slug}.tif"
+    )
     if priority_tif.exists():
         out_png = img_dir / f"{municipio_slug}_prioridade_termica.png"
         rendered_images["prioridade_termica"] = export_raster_to_image(
-            priority_tif, out_png, f"Mapa Diagnóstico: Índice de Prioridade de Arborização (PI 0 a 1.0) — {municipio_slug.upper()}", cmap=COLOR_PALETTES["priority"], vmin=0.0, vmax=1.0
+            priority_tif,
+            out_png,
+            f"Mapa Diagnóstico: Índice de Prioridade de Arborização (PI) — {municipio_slug.upper()}",
+            cmap=COLOR_PALETTES["priority"],
+            vmin=0.0,
+            vmax=1.0,
+            cbar_label="Prioridade (PI 0.0 a 1.0)",
+            municipio_slug=municipio_slug,
         )
 
     # 4. Etapa 3: Métrica Espacial (ME_p)
-    me_gpkg = get_output_dir("02_Metrica_Espacial") / f"metrica_espacial_{municipio_slug}.gpkg"
+    me_gpkg = (
+        get_output_dir("02_Metrica_Espacial")
+        / f"metrica_espacial_{municipio_slug}.gpkg"
+    )
     if me_gpkg.exists():
         gdf = gpd.read_file(me_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa3_metrica_espacial.png"
         rendered_images["etapa3_metrica_espacial"] = export_vector_gdf_to_image(
-            gdf, out_png, f"Etapa 3: Métrica Espacial de Aptidão (ME_p) — {municipio_slug.upper()}", column="me_p", cmap=COLOR_PALETTES["spatial_metric"]
+            gdf,
+            out_png,
+            f"Etapa 3: Métrica Espacial de Aptidão (ME_p) — {municipio_slug.upper()}",
+            column="me_p",
+            cmap=COLOR_PALETTES["spatial_metric"],
+            cbar_label="Métrica Espacial ME_p (0 a 100)",
+            municipio_slug=municipio_slug,
         )
 
     # 5. Etapa 4: Matriz de Decisão
-    matriz_gpkg = get_output_dir("03_Matriz_Decisao") / f"matriz_decisao_{municipio_slug}.gpkg"
+    matriz_gpkg = (
+        get_output_dir("03_Matriz_Decisao") / f"matriz_decisao_{municipio_slug}.gpkg"
+    )
     if matriz_gpkg.exists():
         gdf = gpd.read_file(matriz_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa4_matriz_decisao.png"
         rendered_images["etapa4_matriz_decisao"] = export_vector_gdf_to_image(
-            gdf, out_png, f"Etapa 4: Matriz de Decisão e Restrições Físicas — {municipio_slug.upper()}"
+            gdf,
+            out_png,
+            f"Etapa 4: Matriz de Decisão e Restrições Físicas — {municipio_slug.upper()}",
+            municipio_slug=municipio_slug,
         )
 
     # 6. Etapa 5: Seleção de Espécies (inclui observação dos parâmetros na parte inferior)
-    especies_gpkg = get_output_dir("04_Selecao_Especies") / f"especies_selecionadas_{municipio_slug}.gpkg"
+    especies_gpkg = (
+        get_output_dir("04_Selecao_Especies")
+        / f"especies_selecionadas_{municipio_slug}.gpkg"
+    )
     if especies_gpkg.exists():
         gdf = gpd.read_file(especies_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa5_especies_selecionadas.png"
@@ -211,6 +396,7 @@ def export_all_pipeline_stage_maps(
             column="nome_popular" if "nome_popular" in gdf.columns else None,
             cmap=COLOR_PALETTES["species_qualitative"],
             note=params_note,
+            municipio_slug=municipio_slug,
         )
 
     return rendered_images

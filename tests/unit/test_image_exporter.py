@@ -5,11 +5,17 @@ from shapely.geometry import Point
 import numpy as np
 import rasterio
 from rasterio.transform import from_origin
-from src.visualization.map_exporter import export_vector_gdf_to_image, export_raster_to_image, get_image_output_dir
+from src.visualization.map_exporter import (
+    export_vector_gdf_to_image,
+    export_raster_to_image,
+    get_image_output_dir,
+    configurar_figura,
+    salvar_figura,
+)
 
 
-def test_export_vector_gdf_to_image_creates_png():
-    """Testa a geração de imagem PNG a partir de um GeoDataFrame."""
+def test_export_vector_gdf_to_image_creates_png_pdf_svg():
+    """Testa a geração de imagens cartográficas (PNG, PDF, SVG) a partir de um GeoDataFrame."""
     gdf = gpd.GeoDataFrame(
         {"me_p": [85.5, 42.0], "nome_popular": ["Ipê Amarelo", "Oiti"]},
         geometry=[Point(365000, 7920000), Point(365010, 7920010)],
@@ -17,10 +23,10 @@ def test_export_vector_gdf_to_image_creates_png():
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        out_png = Path(tmpdir) / "test_vector.png"
+        out_base = Path(tmpdir) / "test_vector.png"
         result_path = export_vector_gdf_to_image(
             gdf=gdf,
-            output_png_path=out_png,
+            output_png_path=out_base,
             title="Mapa de Teste Vetorial",
             column="me_p",
         )
@@ -28,9 +34,15 @@ def test_export_vector_gdf_to_image_creates_png():
         assert Path(result_path).exists()
         assert Path(result_path).stat().st_size > 0
 
+        # Verificar se os formatos PDF e SVG também foram gerados
+        pdf_path = out_base.with_suffix(".pdf")
+        svg_path = out_base.with_suffix(".svg")
+        assert pdf_path.exists()
+        assert svg_path.exists()
 
-def test_export_raster_to_image_creates_png():
-    """Testa a geração de imagem PNG a partir de um arquivo raster GeoTIFF."""
+
+def test_export_raster_to_image_creates_png_pdf_svg():
+    """Testa a geração de imagens cartográficas a partir de um arquivo raster GeoTIFF."""
     with tempfile.TemporaryDirectory() as tmpdir:
         raster_path = Path(tmpdir) / "test_raster.tif"
         out_png = Path(tmpdir) / "test_raster.png"
