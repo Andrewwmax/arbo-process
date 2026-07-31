@@ -4,6 +4,17 @@ O **arbo-process** é uma suíte computacional em Python desenvolvida para a sel
 
 ---
 
+## 📚 Documentação Completa do Projeto
+
+Acesse os guias detalhados da documentação técnica e de usuário na pasta **[`docs/`](docs/)**:
+
+- 🗂️ **[Índice Geral (`docs/INDEX.md`)](docs/INDEX.md)** — Sumário executivo e visão geral das etapas.
+- 📘 **[Guia do Usuário e CLI (`docs/USER_GUIDE.md`)](docs/USER_GUIDE.md)** — Instalação, flags CLI e variáveis de ambiente.
+- 📐 **[Arquitetura e Formulação Matemática (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — Equações de NDVI, $ME_p$, $PI$, DBSCAN e motor botânico.
+- 🛠️ **[Referência de API (`docs/API_REFERENCE.md`)](docs/API_REFERENCE.md)** — Módulos, funções e artefatos de saída em `02_Outputs_Produtos/`.
+
+---
+
 ## 📐 Estrutura do Projeto
 
 ```text
@@ -46,14 +57,16 @@ arbo-process/
 O desenvolvimento do **arbo-process** é guiado pelas especificações formais mantidas no repositório (`.specs/`):
 
 ### 🔹 Etapa 1 — Ingestão e Validação Cartográfica
+
 - **Especificações:** `REQ-001` e `REQ-007` (`.specs/project/` e `.specs/features/etapas_3_4_5/spec.md`).
 - **Módulos:** `src/config.py`, `src/validation/schema_validator.py`.
 - **Descrição:** Garante o uso do sistema geodésico **SIRGAS 2000 / UTM zone 24S (EPSG:31984)**, sanitização topológica com `make_valid()` e consistência dos atributos de entrada.
 
 ### 🔹 Etapa 2 — Processamento de NDVI, Mascaramento Raster, Agrupamento DBSCAN e Mapa de Prioridade (`priority_heatmap`)
+
 - **Especificações:** `REQ-001` a `REQ-007` (`.specs/features/width_analysis/spec.md`), `REQ-INT-001` a `REQ-INT-004`, `REQ-NDVI-001` a `REQ-NDVI-004`, `REQ-DBSCAN-001` a `REQ-DBSCAN-004` e `REQ-HEAT-001` a `REQ-HEAT-005` (`.specs/features/priority_heatmap/spec.md`).
 - **Módulos:** `src/width_analysis/`, `src/preprocessing/candidate_mask.py`, `src/preprocessing/spatial_clustering.py` e `src/analysis/priority_heatmap.py`.
-- **Descrição:** 
+- **Descrição:**
   1. Processa **todas as feições individuais de polígono de calçada** presentes no GeoPackage (`load_all_polygons`), sem omitir trecho algum do bairro.
   2. Extrai o eixo central por *Voronoi Medial Axis* (`extract_skeleton`), simplificando espículas secundárias (`simplify_skeleton`).
   3. Projeta seções transversais perpendiculares e calcula a largura local $L_c$ em metros.
@@ -63,6 +76,7 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
   7. **Mapa Diagnóstico de Prioridade Arbórea e Déficit Vegetal (`priority_heatmap.py`)**: Módulo complementar (não-bloqueante) que calcula o Índice de Exposição Urbana ($EI = 1.0 - NDVI$), aplica filtros de estatística focal de vizinhança ($EI_{mean}$ e $EI_{std}$) via `scipy.ndimage` e gera os mapas de calor diagnósticos `mapa_prioridade_arborizacao_<municipio>.tif` e `.gpkg` (camada `zonas_prioritarias`), servindo de embasamento acadêmico e justificativa visual em apresentações. Tamanho da janela focal configurável via variável de ambiente `FOCAL_WINDOW_SIZE` (padrão `15` pixels $\approx 30\text{m} \times 30\text{m}$) ou CLI (`--focal-window`).
 
 ### 🔹 Etapa 3 — Cálculo da Métrica Espacial ($ME_p$)
+
 - **Especificações:** `REQ-003`, `REQ-004` e `REQ-INT-003`.
 - **Módulos:** `src/metrics/spatial_metric.py`.
 - **Descrição:** Calcula as distâncias euclidianas para o poste mais próximo ($D_p$) e fiação mais próxima ($D_{re}$) via `cKDTree` e aplica a fórmula ponderada:
@@ -70,16 +84,19 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
   Onde os pesos padrão são $w_1 = 0{,}40$ (largura), $w_2 = 0{,}30$ (poste) e $w_3 = 0{,}30$ (fiação), sendo $w_1 + w_2 + w_3 = 1{,}0$.
 
 ### 🔹 Etapa 4 — Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
+
 - **Especificações:** `REQ-007` e `REQ-INT-004`.
 - **Módulos:** `src/decision_matrix/buffers_exclusion.py`.
 - **Descrição:** Aplica a sobreposição vetorial de alta velocidade via `gpd.sjoin()` com buffers de exclusão rígida (Poste: 1,5m; Fiação: 1,5m; Tubulações: 1,0m; Bueiros: 5,0m). Se houver colisão, o operador binário zera a pontuação ($ME_p = 0$).
 
 ### 🔹 Etapa 5 — Motor de Regras Botânicas e Seleção de Espécies
+
 - **Especificações:** `REQ-006` e `REQ-INT-005`.
 - **Módulos:** `src/species_selection/botanical_engine.py`, `src/export/gpkg_writer.py`.
 - **Descrição:** Cruza os atributos espaciais de cada cova viável ($ME_p > 0$) com a base de 89 espécies nativas regionais (*Espécies Arbóreas Brasileiras*), selecionando a espécie nativa ideal compatível com a largura da calçada, presença de fiação e distância de tubulações subterrâneas.
 
 ### 🔹 Exportação de Artefatos em Imagem PNG (`image_exporter`)
+
 - **Especificações:** `REQ-IMG-001` a `REQ-IMG-004` (`.specs/features/image_exporter/spec.md`).
 - **Módulos:** `src/visualization/map_styles.py` e `src/visualization/map_exporter.py`.
 - **Descrição:** Módulo **não-intrusivo e independente** que exporta automaticamente imagens PNG de alta resolução (300 DPI) para cada etapa do modelo no diretório `04_Codigo_e_Processamento/02_Outputs_Produtos/05_Imagens_Artefatos/`:
@@ -91,6 +108,7 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
   - `<municipio>_etapa5_especies_selecionadas.png`
 - **Personalização Visual Facilitada**: Todas as paletas de cores (`YlGn`, `YlOrRd`, `viridis`, `tab20`), DPI e layouts de figuras são facilmente editáveis em `src/visualization/map_styles.py`.
 - **Controle por CLI**: A exportação de imagens está **habilitada por padrão**. Para desativar em execuções rápidas sem salvar imagens, utilize a flag `--no-export`:
+
   ```bash
   uv run python main.py --municipio saomateus --no-export
   ```
@@ -100,6 +118,7 @@ O desenvolvimento do **arbo-process** é guiado pelas especificações formais m
 ## 🪵 Padrão de Logging Centralizado (`/logging-master`)
 
 O projeto segue estritamente o padrão do skill **`/logging-master`**:
+
 - Implementado em `src/logs/the_logger.py` através da classe `LoggerManager`.
 - Ausência total de chamadas `print()`.
 - Logs formatados com cores no console e gravados com rotação automatizada em `src/logs/info.log` e `src/logs/trace.log`.
@@ -110,14 +129,18 @@ O projeto segue estritamente o padrão do skill **`/logging-master`**:
 ## 🚀 Como Executar
 
 ### 1. Requisitos de Ambiente
+
 Utilize o gerenciador de pacotes **`uv`**:
+
 ```bash
 cd 04_Codigo_e_Processamento/01_Scripts/arbo-process
 uv sync
 ```
 
 ### 2. Execução da Pipeline Principal
+
 Para rodar a seleção automatizada em um dos 4 municípios de estudo com agrupamento DBSCAN e espaçamento de 20 metros (padrão):
+
 ```bash
 uv run python main.py --municipio saomateus --dbscan-radius 20.0
 uv run python main.py --municipio colatina --dbscan-radius 20.0
@@ -126,7 +149,9 @@ uv run python main.py --municipio vitoria --dbscan-radius 20.0
 ```
 
 ### 3. Execução Isolada do Módulo `width_analysis`
+
 Para calcular a largura local e gerar seções transversais de qualquer arquivo vetorial de calçadas:
+
 ```bash
 uv run python -m src.width_analysis.main --input "/caminho/para/calcadas.gpkg" --step 1.0
 ```
@@ -136,6 +161,7 @@ uv run python -m src.width_analysis.main --input "/caminho/para/calcadas.gpkg" -
 ## 🧪 Execução da Suíte de Testes (TDD)
 
 Para validar a integridade de todos os módulos unitários e de integração:
+
 ```bash
 uv run pytest
 ```
@@ -145,6 +171,7 @@ uv run pytest
 ## 📊 Artefatos Físicos Gerados
 
 Todos os produtos cartográficos, imagens raster e tabelas alfanuméricas são gravados em `04_Codigo_e_Processamento/02_Outputs_Produtos/`:
+
 - `01_Pixels_Vagos/mapa_prioridade_arborizacao_<municipio>.tif` e `.gpkg` (Mapa de calor e vetor diagnóstico de prioridade de intervenção arbórea $PI$ normalizado de `0.0` a `1.0`)
 - `01_Pixels_Vagos/ndvi_mascarado_<municipio>.tif` (Imagem GeoTIFF raster mascarada preservando georreferenciamento e valores de NDVI)
 - `01_Pixels_Vagos/pixels_vagos_<municipio>.gpkg` (Centroides e largura local $L_c$)
