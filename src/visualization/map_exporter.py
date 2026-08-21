@@ -184,9 +184,37 @@ def adicionar_colorbar(fig: plt.Figure, ax: plt.Axes, im: Any, label: str) -> No
 
 
 def formatar_eixos(ax: plt.Axes, bounds_utm: Tuple[float, float, float, float], title: str) -> None:
-    """Aplica o título cartográfico, neatline e formatação dos eixos em graus geográficos."""
+    """Aplica o título cartográfico, neatline, aspecto quadrado com 5% de margem e eixos em graus geográficos."""
     ax.set_title(title, fontsize=MAP_RENDER_CONFIG["title_fontsize"], fontweight="bold", pad=15)
-    formatar_eixos_geograficos(ax, bounds_utm)
+
+    minx, miny, maxx, maxy = bounds_utm
+    dx = (maxx - minx) * 0.05
+    dy = (maxy - miny) * 0.05
+    if dx == 0:
+        dx = 10.0
+    if dy == 0:
+        dy = 10.0
+
+    xlim = [minx - dx, maxx + dx]
+    ylim = [miny - dy, maxy + dy]
+
+    # Ajustar limites para proporção estritamente quadrada
+    width = xlim[1] - xlim[0]
+    height = ylim[1] - ylim[0]
+    if width > height:
+        diff = (width - height) / 2
+        ylim[0] -= diff
+        ylim[1] += diff
+    elif height > width:
+        diff = (height - width) / 2
+        xlim[0] -= diff
+        xlim[1] += diff
+
+    ax.set_xlim(xlim)
+    ax.set_ylim(ylim)
+    ax.set_aspect("equal", adjustable="box")
+
+    formatar_eixos_geograficos(ax, (xlim[0], ylim[0], xlim[1], ylim[1]))
     adicionar_neatline(ax, linewidth=NEATLINE_CONFIG["linewidth"], color=NEATLINE_CONFIG["color"])
 
 

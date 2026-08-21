@@ -10,12 +10,12 @@ from typing import Dict, Any
 # Configurações de Renderização Geral e Layout
 MAP_RENDER_CONFIG: Dict[str, Any] = {
     "dpi": 300,
-    "figsize": (12, 10),
+    "figsize": (10, 10),
     "bg_color": "#ffffff",
     "grid_color": "#b0bec5",
     "grid_alpha": 0.35,
     "grid_linestyle": "--",
-    "title_fontsize": 15,
+    "title_fontsize": 14,
     "subtitle_fontsize": 11,
     "font_family": "sans-serif",
 }

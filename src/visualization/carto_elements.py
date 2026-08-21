@@ -202,13 +202,13 @@ def adicionar_minimapa_contexto(
         if mun_gdf.crs is None or mun_gdf.crs.to_string() != "EPSG:31984":
             mun_gdf = mun_gdf.to_crs("EPSG:31984")
 
-        # Inset Axes no canto superior esquerdo (bem próximo da borda)
+        # Inset Axes no início absoluto da quina superior esquerda (borderpad=0.0)
         ax_inset = inset_axes(
             main_ax,
-            width="40%",
-            height="40%",
+            width="22%",
+            height="22%",
             loc="upper left",
-            borderpad=0.2,
+            borderpad=0.0,
         )
         ax_inset.set_facecolor("#ffffff")
 
@@ -230,12 +230,13 @@ def adicionar_minimapa_contexto(
             zorder=2,
         )
 
-        # Ajustar a extensão da visualização para todo o Estado do ES com margem de 5%
+        # Ajustar a extensão da visualização para todo o Estado do ES com margem de 5% e aspecto igual
         e_minx, e_miny, e_maxx, e_maxy = es_gdf.total_bounds
         dx = (e_maxx - e_minx) * 0.05
         dy = (e_maxy - e_miny) * 0.05
         ax_inset.set_xlim(e_minx - dx, e_maxx + dx)
         ax_inset.set_ylim(e_miny - dy, e_maxy + dy)
+        ax_inset.set_aspect("equal", adjustable="box")
 
         ax_inset.set_xticks([])
         ax_inset.set_yticks([])
