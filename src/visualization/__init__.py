@@ -35,6 +35,7 @@ from src.visualization.map_exporter import (
     export_vector_gdf_to_image,
     export_raster_to_image,
     export_all_pipeline_stage_maps,
+    export_comparative_multiarea_metric_map,
 )
 
 __all__ = [
@@ -68,4 +69,5 @@ __all__ = [
     "export_vector_gdf_to_image",
     "export_raster_to_image",
     "export_all_pipeline_stage_maps",
+    "export_comparative_multiarea_metric_map",
 ]

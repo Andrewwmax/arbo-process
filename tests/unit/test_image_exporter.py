@@ -80,3 +80,19 @@ def test_get_image_output_dir_returns_valid_path():
     target_dir = get_image_output_dir()
     assert target_dir.exists()
     assert target_dir.name == "05_Imagens_Artefatos"
+
+
+def test_export_comparative_multiarea_metric_map_creates_artifacts():
+    """Testa a geração do novo artefato comparativo com múltiplos municípios usando escala compartilhada."""
+    from src.visualization.map_exporter import export_comparative_multiarea_metric_map
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_dir = Path(tmpdir)
+        # Executar com saída redirecionada
+        res = export_comparative_multiarea_metric_map(export_enabled=True, output_dir=out_dir)
+        # Se existirem gpkgs no ambiente, verifica geração de PNG, PDF e SVG
+        if res is not None:
+            assert Path(res).exists()
+            assert Path(res).with_suffix(".pdf").exists()
+            assert Path(res).with_suffix(".svg").exists()
+

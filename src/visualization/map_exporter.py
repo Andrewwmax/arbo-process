@@ -427,4 +427,89 @@ def export_all_pipeline_stage_maps(
             municipio_slug=municipio_slug,
         )
 
+    # 7. Novo Artefato: Painel Comparativo Multi-Área com Escala Cartográfica Global Compartilhada
+    comp_path = export_comparative_multiarea_metric_map(export_enabled=export_enabled)
+    if comp_path:
+        rendered_images["comparativo_global_metrica_espacial"] = comp_path
+
     return rendered_images
+
+
+def export_comparative_multiarea_metric_map(
+    export_enabled: bool = True,
+    output_dir: Optional[Path] = None,
+    mode: str = "global",
+    vmin: Optional[float] = None,
+    vmax: Optional[float] = None,
+) -> Optional[str]:
+    """
+    Gera um novo artefato cartográfico comparativo consolidado em escala global compartilhada
+    (EnvironmentalMapScale e MapCollection) reunindo os dados da Métrica Espacial (ME_p)
+    de todas as áreas de estudo já processadas (Colatina, Linhares, São Mateus, Vitória).
+
+    Não substitui nenhum artefato existente; adiciona o produto comparativo multi-área
+    em formatos PNG (300 DPI), PDF vetorial e SVG em 05_Imagens_Artefatos/.
+    """
+    if not export_enabled or not EXPORT_MAP_IMAGES:
+        return None
+
+    # Importação local para evitar ciclo
+    from src.visualization.map_scale import MapCollection, ScaleMode
+
+    target_dir = output_dir or get_image_output_dir()
+    me_dir = get_output_dir("02_Metrica_Espacial")
+
+    municipio_titles = {
+        "saomateus": "Bairro Litorâneo — São Mateus",
+        "colatina": "Bairro São Silvano — Colatina",
+        "linhares": "Bairro Shell — Linhares",
+        "vitoria": "Ilha do Frade — Vitória",
+    }
+
+    collection = MapCollection(
+        name="Comparativo de Métrica Espacial (ME_p) — ES",
+        cmap=COLOR_PALETTES.get("spatial_metric", "viridis"),
+        mode=mode,
+        vmin=vmin,
+        vmax=vmax,
+    )
+
+    found_any = False
+    for slug, title in municipio_titles.items():
+        gpkg_path = me_dir / f"metrica_espacial_{slug}.gpkg"
+        if gpkg_path.exists():
+            try:
+                gdf = gpd.read_file(gpkg_path)
+                if not gdf.empty and "me_p" in gdf.columns:
+                    collection.add_map(
+                        map_or_name=slug,
+                        data=gdf,
+                        title=title,
+                        column="me_p",
+                    )
+                    found_any = True
+            except Exception as e:
+                logger.warning(f"[image_exporter] Falha ao carregar {gpkg_path} para comparativo: {e}")
+
+    if not found_any:
+        return None
+
+    out_base = target_dir / "comparativo_metrica_espacial_escala_global.png"
+    num_maps = len(collection.maps)
+    ncols = 2 if num_maps > 1 else 1
+
+    collection.plot_grid(
+        ncols=ncols,
+        a4_format=True,
+        orientation="landscape",
+        main_title="Painel Comparativo: Métrica Espacial de Aptidão (ME_p) — Áreas Metropolitanas ES",
+        cbar_label="Métrica Espacial ME_p (0 a 100)",
+        format_pt_br=True,
+        decimals=2,
+        explicit_min_max=True,
+        output_path=out_base,
+    )
+
+    logger.info(f"[image_exporter] Novo artefato comparativo A4 com escala global gerado: {out_base}")
+    return str(out_base)
+

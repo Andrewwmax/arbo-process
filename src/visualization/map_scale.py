@@ -6,11 +6,16 @@ mapas espaciais e ambientais. Compartilha a mesma transformação de cores (Colo
 entre diferentes recortes geográficos (e.g. Colatina, Linhares, São Mateus e Vitória),
 evitando distorções interpretativas decorrentes de normalizações locais isoladas.
 
+Padronização de Saída:
+    - Subplots rigorosamente quadrados (proporção 1:1) de tamanho idêntico.
+    - Figura formatada no padrão dimensional ISO 216 A4 (Paisagem ou Retrato).
+    - Colorbar única compartilhada com indicação explícita de valores mínimo e máximo globais.
+
 Arquitetura:
     - ScaleMode: Enumeração dos modos de cálculo de escala (GLOBAL, FIXED, PERCENTILE).
     - EnvironmentalMapScale: Núcleo matemático de cálculo, normalização e renderização de Colorbar.
     - EnvironmentalMap: Entidade de mapa individual contendo dados (raster/vetor) e metadados.
-    - MapCollection: Coleção orquestradora de múltiplos mapas com escala compartilhada e grid comparativo.
+    - MapCollection: Coleção orquestradora de múltiplos mapas com escala compartilhada e grid comparativo A4.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ from typing import (
 import matplotlib as mpl
 import matplotlib.cm as cm
 import matplotlib.colors as mcolors
+import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -52,6 +58,12 @@ except ImportError:
     rasterio = None
 
 try:
+    import pyproj
+    HAS_PYPROJ = True
+except ImportError:
+    HAS_PYPROJ = False
+
+try:
     from src.logs.the_logger import get_app_logger
     logger = get_app_logger()
 except Exception:
@@ -59,6 +71,10 @@ except Exception:
     logger = logging.getLogger("map_scale")
     if not logger.handlers:
         logging.basicConfig(level=logging.INFO)
+
+# Dimensões ISO 216 Padrão A4 (em polegadas a 300 DPI)
+A4_LANDSCAPE_FIGSIZE = (11.69, 8.27)
+A4_PORTRAIT_FIGSIZE = (8.27, 11.69)
 
 
 class ScaleMode(str, Enum):
@@ -255,7 +271,6 @@ class EnvironmentalMapScale:
 
         # Armazena amostra para percentis agregados caso necessário
         if self.mode == ScaleMode.PERCENTILE:
-            # Subamostragem se dataset for massivo para otimização de memória
             if len(arr_clean) > 500_000:
                 sample = np.random.choice(arr_clean, size=200_000, replace=False)
                 self._raw_samples.append(sample)
@@ -323,17 +338,13 @@ class EnvironmentalMapScale:
         return self
 
     def normalize(self, data: Any) -> Any:
-        """
-        Aplica a normalização institucional [0, 1] aos dados fornecidos.
-        """
+        """Aplica a normalização institucional [0, 1] aos dados fornecidos."""
         if not self._is_built or self.norm is None:
             self.build()
         return self.norm(data)
 
     def color(self, data: Any) -> Any:
-        """
-        Converte uma matriz ou valor numérico em cores RGBA compatíveis com a escala global.
-        """
+        """Converte uma matriz ou valor numérico em cores RGBA compatíveis com a escala global."""
         if not self._is_built or self.norm is None:
             self.build()
         return self.cmap(self.norm(data))
@@ -379,25 +390,6 @@ class EnvironmentalMapScale:
     ) -> mpl.colorbar.Colorbar:
         """
         Adiciona uma Colorbar cartográfica elegante e normatizada aos eixos ou à figura.
-
-        Args:
-            ax_or_fig: Axes onde o mapa está renderizado ou Figura Matplotlib.
-            ax: Axes de referência caso ax_or_fig seja uma Figure.
-            label: Título descritivo da variável/métrica na legenda.
-            orientation: Orientação ('vertical' ou 'horizontal').
-            decimals: Quantidade de casas decimais nos ticks.
-            format_pt_br: Se True, utiliza vírgula decimal (padrão ABNT/Brasil).
-            num_ticks: Quantidade de divisões intermediárias nos ticks.
-            explicit_min_max: Se True, garante que o mínimo e máximo exatos apareçam nos extremos.
-            shrink: Fator de redução de tamanho da barra (0 a 1).
-            fraction: Fração do espaço dos eixos original reservada para a barra.
-            pad: Espaçamento entre os eixos do mapa e a barra.
-            aspect: Relação de aspecto (largura/altura) da barra.
-            cax: Axes dedicado opcional para renderização da barra de cores.
-            **kwargs: Parâmetros adicionais repassados para fig.colorbar().
-
-        Returns:
-            O objeto matplotlib.colorbar.Colorbar instanciado e formatado.
         """
         if not self._is_built or self.norm is None:
             self.build()
@@ -451,14 +443,9 @@ class EnvironmentalMapScale:
         assert self.global_min is not None and self.global_max is not None
 
         # 1. Definir posições de Ticks
-        if explicit_min_max:
-            # Gera ticks distribuídos uniformemente com início e fim exatos
-            if num_ticks < 2:
-                num_ticks = 2
-            tick_values = np.linspace(self.global_min, self.global_max, num_ticks)
-        else:
-            tick_values = np.linspace(self.global_min, self.global_max, num_ticks)
-
+        if num_ticks < 2:
+            num_ticks = 2
+        tick_values = np.linspace(self.global_min, self.global_max, num_ticks)
         cbar.set_ticks(tick_values)
 
         # 2. Formatação dos rótulos de texto
@@ -469,10 +456,10 @@ class EnvironmentalMapScale:
             tick_labels = [fmt.format(v) for v in tick_values]
 
         cbar.set_ticklabels(tick_labels)
-        cbar.ax.tick_params(labelsize=9, color="#424242")
+        cbar.ax.tick_params(labelsize=8.5, color="#424242")
 
         # 3. Rótulo principal da legenda (Título)
-        cbar.set_label(label, fontsize=10, fontweight="bold", labelpad=10, color="#212121")
+        cbar.set_label(label, fontsize=9.5, fontweight="bold", labelpad=10, color="#212121")
 
         # Configurações estéticas de contorno
         cbar.outline.set_edgecolor("#37474f")
@@ -557,31 +544,110 @@ class EnvironmentalMap:
         self.scale.add_data(self.clean_array, name=self.name)
         return self
 
+    def _apply_square_bounds(
+        self,
+        ax: plt.Axes,
+        bounds: Tuple[float, float, float, float],
+    ) -> None:
+        """
+        Ajusta a janela de visualização do eixo para proporção estritamente quadrada (1:1),
+        adicionando 5% de margem e eixos em graus geográficos discretos.
+        """
+        minx, miny, maxx, maxy = bounds
+        dx = (maxx - minx) * 0.05
+        dy = (maxy - miny) * 0.05
+        if dx == 0:
+            dx = 10.0
+        if dy == 0:
+            dy = 10.0
+
+        xlim = [minx - dx, maxx + dx]
+        ylim = [miny - dy, maxy + dy]
+
+        width = xlim[1] - xlim[0]
+        height = ylim[1] - ylim[0]
+
+        if width > height:
+            diff = (width - height) / 2.0
+            ylim[0] -= diff
+            ylim[1] += diff
+        elif height > width:
+            diff = (height - width) / 2.0
+            xlim[0] -= diff
+            xlim[1] += diff
+
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
+        ax.set_aspect("equal", adjustable="box")
+
+        # Grid discreto
+        ax.grid(True, linestyle="--", color="#b0bec5", alpha=0.35, zorder=0)
+
+        # Moldura cartográfica no subplot (Neatline)
+        neatline = patches.Rectangle(
+            (0, 0),
+            1,
+            1,
+            transform=ax.transAxes,
+            linewidth=0.9,
+            edgecolor="#263238",
+            facecolor="none",
+            zorder=10,
+            clip_on=False,
+        )
+        ax.add_patch(neatline)
+
+        # Formatação de coordenadas geográficas se pyproj estiver presente
+        if HAS_PYPROJ:
+            try:
+                transformer = pyproj.Transformer.from_crs(self.crs, "EPSG:4326", always_xy=True)
+                x_ticks = [xlim[0] + i * (xlim[1] - xlim[0]) / 3 for i in range(4)]
+                y_ticks = [ylim[0] + i * (ylim[1] - ylim[0]) / 3 for i in range(4)]
+
+                ax.set_xticks(x_ticks)
+                ax.set_yticks(y_ticks)
+
+                x_labels = [f"{transformer.transform(x, (ylim[0] + ylim[1]) / 2)[0]:.2f}°" for x in x_ticks]
+                y_labels = [f"{transformer.transform((xlim[0] + xlim[1]) / 2, y)[1]:.2f}°" for y in y_ticks]
+
+                ax.set_xticklabels(x_labels, fontsize=7.5)
+                ax.set_yticklabels(y_labels, fontsize=7.5)
+            except Exception:
+                ax.tick_params(labelsize=7.5)
+        else:
+            ax.tick_params(labelsize=7.5)
+
     def plot(
         self,
         ax: plt.Axes,
         fig: Optional[plt.Figure] = None,
         add_colorbar: bool = False,
         cbar_label: Optional[str] = None,
+        square_aspect: bool = True,
         **plot_kwargs: Any,
     ) -> Any:
         """
-        Renderiza o mapa nos eixos fornecidos respeitando a normalização global da escala.
+        Renderiza o mapa nos eixos fornecidos respeitando a normalização global da escala
+        e garantindo dimensões e aspecto estritamente quadrados.
         """
         if self.scale is None:
             raise RuntimeError(f"O mapa '{self.name}' não possui uma EnvironmentalMapScale associada.")
 
         norm = self.scale.get_norm()
         cmap = self.scale.get_cmap()
+        bounds = self.bounds
 
         # Renderização de Raster
         if isinstance(self.raw_data, np.ndarray):
             arr = self.raw_data
             extent = None
-            if self.bounds is not None:
-                extent = [self.bounds[0], self.bounds[2], self.bounds[1], self.bounds[3]]
+            if bounds is not None:
+                extent = [bounds[0], bounds[2], bounds[1], bounds[3]]
+            else:
+                bounds = (0, 0, arr.shape[1], arr.shape[0])
+                extent = [bounds[0], bounds[2], bounds[1], bounds[3]]
 
-            im = ax.imshow(arr, cmap=cmap, norm=norm, extent=extent, **plot_kwargs)
+            im = ax.imshow(arr, cmap=cmap, norm=norm, extent=extent, zorder=1, **plot_kwargs)
 
         # Renderização via arquivo raster GeoTIFF
         elif isinstance(self.raw_data, (str, Path)) and Path(self.raw_data).suffix.lower() in [".tif", ".tiff"]:
@@ -593,23 +659,41 @@ class EnvironmentalMap:
                 if src.nodata is not None:
                     arr = np.ma.masked_equal(arr, src.nodata)
                 extent = [bounds[0], bounds[2], bounds[1], bounds[3]]
-                im = ax.imshow(arr, cmap=cmap, norm=norm, extent=extent, **plot_kwargs)
+                im = ax.imshow(arr, cmap=cmap, norm=norm, extent=extent, zorder=1, **plot_kwargs)
 
         # Renderização de GeoDataFrame
         elif HAS_GEOPANDAS and isinstance(self.raw_data, gpd.GeoDataFrame):
             col = self.column or self.raw_data.select_dtypes(include=[np.number]).columns[0]
+            if bounds is None and not self.raw_data.empty:
+                bounds = tuple(self.raw_data.total_bounds)
+            elif bounds is None:
+                bounds = (0, 0, 100, 100)
+
+            # Argumentos padrão de renderização vetorial para centroides
+            vector_kwargs = {
+                "markersize": 35,
+                "alpha": 0.95,
+                "edgecolor": "#1b5e20",
+                "linewidth": 0.5,
+                "zorder": 5,
+                **plot_kwargs,
+            }
+
             im = self.raw_data.plot(
                 ax=ax,
                 column=col,
                 cmap=cmap,
                 norm=norm,
-                **plot_kwargs,
+                **vector_kwargs,
             )
 
         else:
             raise NotImplementedError(f"Tipo de dado não suportado para renderização direta: {type(self.raw_data)}")
 
-        ax.set_title(self.title, fontsize=11, fontweight="bold", pad=8)
+        ax.set_title(self.title, fontsize=10, fontweight="bold", pad=6, color="#212121")
+
+        if square_aspect and bounds is not None:
+            self._apply_square_bounds(ax, bounds)
 
         if add_colorbar:
             target_fig = fig or ax.figure
@@ -643,7 +727,7 @@ class MapCollection:
 
     Gerencia o cadastro de áreas de estudo (e.g. Bairros de Colatina, Linhares, São Mateus e Vitória),
     unifica o cálculo da escala institucional (MIN/MAX global) e provê renderização comparativa
-    em grade (Multi-panel Grid) com legenda única.
+    em grade (Multi-panel Grid) com padrão dimensional A4 para impressão e subplots quadrados.
     """
 
     def __init__(
@@ -691,18 +775,6 @@ class MapCollection:
     ) -> EnvironmentalMap:
         """
         Adiciona um mapa à coleção e registra seus dados na escala global compartilhada.
-
-        Args:
-            map_or_name: Objeto EnvironmentalMap existente ou string com identificador.
-            data: Obrigatório se map_or_name for string.
-            title: Título do mapa para plotagem.
-            bounds: Limites do mapa.
-            crs: CRS do mapa.
-            column: Coluna numérica se for GeoDataFrame.
-            metadata: Metadados do mapa.
-
-        Returns:
-            O EnvironmentalMap cadastrado.
         """
         if isinstance(map_or_name, EnvironmentalMap):
             map_obj = map_or_name
@@ -736,6 +808,9 @@ class MapCollection:
         self,
         ncols: int = 2,
         figsize: Optional[Tuple[float, float]] = None,
+        a4_format: bool = True,
+        orientation: Literal["landscape", "portrait"] = "landscape",
+        main_title: Optional[str] = None,
         shared_colorbar: bool = True,
         cbar_label: str = "Índice de Potencial Ambiental",
         output_path: Optional[Union[str, Path]] = None,
@@ -743,21 +818,27 @@ class MapCollection:
         format_pt_br: bool = True,
         decimals: int = 2,
         explicit_min_max: bool = True,
+        footer_note: Optional[str] = None,
     ) -> Tuple[plt.Figure, np.ndarray, Optional[mpl.colorbar.Colorbar]]:
         """
         Plota todos os mapas da coleção em uma grade multi-painel comparativa
-        utilizando exatamente a mesma normalização de cores e uma legenda única central.
+        formatada para impressão em folha A4 (retangular), onde todos os subplots
+        possuem exatamente o mesmo tamanho e são estritamente quadrados (1:1).
 
         Args:
             ncols: Quantidade de colunas do grid.
-            figsize: Dimensões da figura (largura, altura).
+            figsize: Dimensões manuais (largura, altura em polegadas). Se None e a4_format=True, usa padrão A4.
+            a4_format: Se True, aplica as proporções exatas da folha ISO 216 A4 (297x210mm).
+            orientation: 'landscape' (A4 Paisagem: 11.69 x 8.27 pol) ou 'portrait' (A4 Retrato: 8.27 x 11.69 pol).
+            main_title: Título institucional do painel comparativo.
             shared_colorbar: Se True, cria uma única Colorbar compartilhada à direita da grade.
             cbar_label: Rótulo da Colorbar.
             output_path: Caminho opcional para exportar a imagem gerada.
-            dpi: Resolução de exportação.
-            format_pt_br: Formatação numérica brasileira nos ticks.
+            dpi: Resolução de exportação (padrão 300 DPI).
+            format_pt_br: Formatação numérica brasileira nos ticks (vírgula decimal).
             decimals: Casas decimais nos ticks.
             explicit_min_max: Garante mínimo e máximo exatos nos extremos da legenda.
+            footer_note: Observação adicional para o rodapé cartográfico.
 
         Returns:
             Tupla (Figure, Array de Axes, Colorbar opcional).
@@ -765,57 +846,87 @@ class MapCollection:
         if not self.maps:
             raise ValueError("Nenhum mapa cadastrado na coleção para renderizar.")
 
-        # Garantir que a escala foi calculada
         self.build_scale()
 
         num_maps = len(self.maps)
         nrows = int(np.ceil(num_maps / ncols))
 
         if figsize is None:
-            figsize = (6.0 * ncols, 5.5 * nrows)
+            if a4_format:
+                figsize = A4_LANDSCAPE_FIGSIZE if orientation == "landscape" else A4_PORTRAIT_FIGSIZE
+            else:
+                figsize = (6.0 * ncols, 5.5 * nrows)
 
         fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=figsize, dpi=dpi)
         axes_flat = np.atleast_1d(axes).flatten()
 
+        # Configurar fundo da prancha
+        fig.patch.set_facecolor("#ffffff")
+
+        # Título principal do painel se especificado
+        panel_title = main_title or self.name
+        fig.suptitle(
+            panel_title,
+            fontsize=13,
+            fontweight="bold",
+            color="#111111",
+            y=0.96,
+        )
+
         for idx, (name, map_obj) in enumerate(self.maps.items()):
             ax = axes_flat[idx]
-            map_obj.plot(ax=ax, fig=fig, add_colorbar=False)
+            map_obj.plot(ax=ax, fig=fig, add_colorbar=False, square_aspect=True)
 
         # Ocultar eixos extras caso existam posições vazias no grid
         for idx in range(num_maps, len(axes_flat)):
             axes_flat[idx].set_visible(False)
 
-        fig.tight_layout()
+        # Ajuste de layout preservando espaço para título, rodapé e colorbar
+        if orientation == "landscape":
+            fig.subplots_adjust(left=0.06, right=0.88, top=0.90, bottom=0.08, wspace=0.15, hspace=0.22)
+            cax = fig.add_axes([0.905, 0.18, 0.022, 0.65])
+        else:
+            fig.subplots_adjust(left=0.08, right=0.86, top=0.92, bottom=0.08, wspace=0.15, hspace=0.20)
+            cax = fig.add_axes([0.885, 0.18, 0.025, 0.65])
 
         cbar = None
         if shared_colorbar:
-            # Ajusta margem direita e insere colorbar comum
-            if nrows > 1 or ncols > 1:
-                fig.subplots_adjust(right=0.88)
-                cax = fig.add_axes([0.90, 0.15, 0.025, 0.70])
-                cbar = self.scale.add_colorbar(
-                    ax_or_fig=fig,
-                    cax=cax,
-                    label=cbar_label,
-                    format_pt_br=format_pt_br,
-                    decimals=decimals,
-                    explicit_min_max=explicit_min_max,
-                )
-            else:
-                cbar = self.scale.add_colorbar(
-                    ax_or_fig=fig,
-                    ax=axes_flat[0],
-                    label=cbar_label,
-                    format_pt_br=format_pt_br,
-                    decimals=decimals,
-                    explicit_min_max=explicit_min_max,
-                )
+            cbar = self.scale.add_colorbar(
+                ax_or_fig=fig,
+                cax=cax,
+                label=cbar_label,
+                format_pt_br=format_pt_br,
+                decimals=decimals,
+                explicit_min_max=explicit_min_max,
+            )
+
+        # Rodapé Cartográfico Normatizado ABNT
+        footer_text = "Projeção: SIRGAS 2000 / UTM Zona 24S — EPSG:31984 | Escala Institucional Global Padronizada"
+        if footer_note:
+            footer_text += f" | {footer_note}"
+
+        fig.text(
+            0.47,
+            0.02,
+            footer_text,
+            ha="center",
+            va="bottom",
+            fontsize=7.5,
+            style="italic",
+            color="#37474f",
+        )
 
         if output_path:
             out_p = Path(output_path)
             out_p.parent.mkdir(parents=True, exist_ok=True)
-            fig.savefig(out_p, dpi=dpi, bbox_inches="tight", facecolor="white")
-            logger.info(f"[MapCollection] Grade comparativa exportada com sucesso: {out_p}")
+            base_no_ext = out_p.with_suffix("")
+
+            # Exportação nos três formatos (PNG 300 DPI, PDF e SVG)
+            fig.savefig(base_no_ext.with_suffix(".png"), dpi=dpi, facecolor="white")
+            fig.savefig(base_no_ext.with_suffix(".pdf"), facecolor="white")
+            fig.savefig(base_no_ext.with_suffix(".svg"), facecolor="white")
+            plt.close(fig)
+            logger.info(f"[MapCollection] Grade comparativa A4 exportada em PNG/PDF/SVG: {base_no_ext}.png")
 
         return fig, axes, cbar
 
