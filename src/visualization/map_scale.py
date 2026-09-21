@@ -198,13 +198,16 @@ class EnvironmentalMapScale:
         # Caso 2: GeoDataFrame ou DataFrame do pandas
         if HAS_GEOPANDAS and isinstance(data, (gpd.GeoDataFrame, pd.DataFrame)):
             if column is None:
-                numeric_cols = data.select_dtypes(include=[np.number]).columns
-                if len(numeric_cols) == 0:
-                    raise ValueError("Nenhuma coluna numérica encontrada no DataFrame.")
-                column = numeric_cols[0]
+                numeric_cols = [c for c in data.columns if pd.api.types.is_numeric_dtype(data[c])]
+                if len(numeric_cols) > 0:
+                    column = numeric_cols[0]
+                else:
+                    return np.array([], dtype=np.float64)
             if column not in data.columns:
-                raise KeyError(f"Coluna '{column}' não encontrada no DataFrame.")
+                return np.array([], dtype=np.float64)
             series = data[column].dropna()
+            if not pd.api.types.is_numeric_dtype(series):
+                return np.array([], dtype=np.float64)
             vals = series.to_numpy(dtype=np.float64)
             return vals[np.isfinite(vals)]
 
@@ -244,11 +247,19 @@ class EnvironmentalMapScale:
         Returns:
             A própria instância (fluent interface).
         """
-        arr_clean = self._extract_clean_array(data, column=column, nodata=nodata)
         map_id = name or f"mapa_{len(self.registered_maps) + 1}"
-
+        arr_clean = self._extract_clean_array(data, column=column, nodata=nodata)
         if len(arr_clean) == 0:
-            logger.warning(f"[EnvironmentalMapScale] '{map_id}' não contém valores numéricos válidos.")
+            count = len(data) if hasattr(data, "__len__") else 0
+            self.registered_maps[map_id] = {
+                "name": map_id,
+                "count": count,
+                "min": 0.0,
+                "max": 1.0,
+                "mean": 0.0,
+                "std": 0.0,
+            }
+            logger.debug(f"[EnvironmentalMapScale] '{map_id}' registrado como camada pontual/categórica.")
             return self
 
         local_min = float(np.min(arr_clean))
@@ -663,29 +674,46 @@ class EnvironmentalMap:
 
         # Renderização de GeoDataFrame
         elif HAS_GEOPANDAS and isinstance(self.raw_data, gpd.GeoDataFrame):
-            col = self.column or self.raw_data.select_dtypes(include=[np.number]).columns[0]
             if bounds is None and not self.raw_data.empty:
                 bounds = tuple(self.raw_data.total_bounds)
             elif bounds is None:
                 bounds = (0, 0, 100, 100)
 
-            # Argumentos padrão de renderização vetorial para centroides
             vector_kwargs = {
                 "markersize": 35,
                 "alpha": 0.95,
-                "edgecolor": "#1b5e20",
                 "linewidth": 0.5,
                 "zorder": 5,
                 **plot_kwargs,
             }
 
-            im = self.raw_data.plot(
-                ax=ax,
-                column=col,
-                cmap=cmap,
-                norm=norm,
-                **vector_kwargs,
-            )
+            if self.column is not None and self.column in self.raw_data.columns:
+                is_numeric = pd.api.types.is_numeric_dtype(self.raw_data[self.column])
+                if is_numeric:
+                    im = self.raw_data.plot(
+                        ax=ax,
+                        column=self.column,
+                        cmap=cmap,
+                        norm=norm,
+                        edgecolor=vector_kwargs.pop("edgecolor", "#1b5e20"),
+                        **vector_kwargs,
+                    )
+                else:
+                    im = self.raw_data.plot(
+                        ax=ax,
+                        column=self.column,
+                        cmap=cmap,
+                        categorical=True,
+                        edgecolor=vector_kwargs.pop("edgecolor", "#263238"),
+                        **vector_kwargs,
+                    )
+            else:
+                im = self.raw_data.plot(
+                    ax=ax,
+                    color=vector_kwargs.pop("color", "#2e7d32"),
+                    edgecolor=vector_kwargs.pop("edgecolor", "#1b5e20"),
+                    **vector_kwargs,
+                )
 
         else:
             raise NotImplementedError(f"Tipo de dado não suportado para renderização direta: {type(self.raw_data)}")
@@ -882,15 +910,15 @@ class MapCollection:
             axes_flat[idx].set_visible(False)
 
         # Ajuste de layout preservando espaço para título, rodapé e colorbar
-        if orientation == "landscape":
-            fig.subplots_adjust(left=0.06, right=0.88, top=0.90, bottom=0.08, wspace=0.15, hspace=0.22)
-            cax = fig.add_axes([0.905, 0.18, 0.022, 0.65])
-        else:
-            fig.subplots_adjust(left=0.08, right=0.86, top=0.92, bottom=0.08, wspace=0.15, hspace=0.20)
-            cax = fig.add_axes([0.885, 0.18, 0.025, 0.65])
-
         cbar = None
         if shared_colorbar:
+            if orientation == "landscape":
+                fig.subplots_adjust(left=0.06, right=0.88, top=0.90, bottom=0.08, wspace=0.15, hspace=0.22)
+                cax = fig.add_axes([0.905, 0.18, 0.022, 0.65])
+            else:
+                fig.subplots_adjust(left=0.08, right=0.86, top=0.92, bottom=0.08, wspace=0.15, hspace=0.20)
+                cax = fig.add_axes([0.885, 0.18, 0.025, 0.65])
+
             cbar = self.scale.add_colorbar(
                 ax_or_fig=fig,
                 cax=cax,
@@ -899,6 +927,11 @@ class MapCollection:
                 decimals=decimals,
                 explicit_min_max=explicit_min_max,
             )
+        else:
+            if orientation == "landscape":
+                fig.subplots_adjust(left=0.06, right=0.94, top=0.90, bottom=0.08, wspace=0.15, hspace=0.22)
+            else:
+                fig.subplots_adjust(left=0.08, right=0.92, top=0.92, bottom=0.08, wspace=0.15, hspace=0.20)
 
         # Rodapé Cartográfico Normatizado ABNT
         footer_text = "Projeção: SIRGAS 2000 / UTM Zona 24S — EPSG:31984 | Escala Institucional Global Padronizada"

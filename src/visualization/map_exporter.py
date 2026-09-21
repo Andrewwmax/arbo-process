@@ -6,7 +6,7 @@ para artigos científicos, relatórios técnicos e apresentações.
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, Literal, List
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -427,12 +427,250 @@ def export_all_pipeline_stage_maps(
             municipio_slug=municipio_slug,
         )
 
-    # 7. Novo Artefato: Painel Comparativo Multi-Área com Escala Cartográfica Global Compartilhada
-    comp_path = export_comparative_multiarea_metric_map(export_enabled=export_enabled)
-    if comp_path:
-        rendered_images["comparativo_global_metrica_espacial"] = comp_path
+    # 7. Novos Artefatos: Painéis Comparativos Multi-Área com Escala Global Compartilhada (Etapas 2 a 5)
+    comp_maps = export_all_comparative_stage_maps(export_enabled=export_enabled)
+    rendered_images.update(comp_maps)
 
     return rendered_images
+
+
+# Registro Dinâmico de Configurações das Etapas para Painéis Comparativos Multi-Área
+STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, Any]] = {
+    "etapa2_pixels_vagos": {
+        "title": "Painel Comparativo: Pixels Vagos Consolidados (Etapa 2) — ES",
+        "subfolder": "01_Pixels_Vagos",
+        "file_pattern": "pixels_vagos_{slug}.gpkg",
+        "type": "vector",
+        "column": None,
+        "cmap": "viridis",
+        "shared_colorbar": False,
+        "cbar_label": None,
+        "output_filename": "comparativo_etapa2_pixels_vagos.png",
+        "mode": "global",
+    },
+    "etapa2_ndvi_mascarado": {
+        "title": "Painel Comparativo: Cobertura Vegetal NDVI Mascarada (Etapa 2) — ES",
+        "subfolder": "01_Pixels_Vagos",
+        "file_pattern": "ndvi_mascarado_{slug}.tif",
+        "type": "raster",
+        "cmap": COLOR_PALETTES["ndvi"],
+        "shared_colorbar": True,
+        "cbar_label": "Índice NDVI Mascarado",
+        "output_filename": "comparativo_etapa2_ndvi_mascarado.png",
+        "mode": "global",
+    },
+    "prioridade_termica": {
+        "title": "Painel Comparativo: Índice de Prioridade de Arborização (PI) — ES",
+        "subfolder": "01_Pixels_Vagos",
+        "file_pattern": "mapa_prioridade_arborizacao_{slug}.tif",
+        "type": "raster",
+        "cmap": COLOR_PALETTES["priority"],
+        "shared_colorbar": True,
+        "cbar_label": "Prioridade (PI: 0.0 a 1.0)",
+        "output_filename": "comparativo_prioridade_termica.png",
+        "mode": "fixed",
+        "vmin": 0.0,
+        "vmax": 1.0,
+    },
+    "etapa3_metrica_espacial": {
+        "title": "Painel Comparativo: Métrica Espacial de Aptidão ME_p (Etapa 3) — ES",
+        "subfolder": "02_Metrica_Espacial",
+        "file_pattern": "metrica_espacial_{slug}.gpkg",
+        "type": "vector",
+        "column": "me_p",
+        "cmap": COLOR_PALETTES["spatial_metric"],
+        "shared_colorbar": True,
+        "cbar_label": "Métrica Espacial ME_p (0 a 100)",
+        "output_filename": "comparativo_etapa3_metrica_espacial.png",
+        "mode": "global",
+    },
+    "etapa4_matriz_decisao": {
+        "title": "Painel Comparativo: Matriz de Decisão e Aptidão Física (Etapa 4) — ES",
+        "subfolder": "03_Matriz_Decisao",
+        "file_pattern": "matriz_decisao_{slug}.gpkg",
+        "type": "vector",
+        "layer": "centroides_avaliados",
+        "column": "me_p",
+        "cmap": "RdYlGn",
+        "shared_colorbar": True,
+        "cbar_label": "Aptidão Pós-Matriz (ME_p: 0 Inapto, >0 Apto)",
+        "output_filename": "comparativo_etapa4_matriz_decisao.png",
+        "mode": "global",
+    },
+    "etapa5_especies_selecionadas": {
+        "title": "Painel Comparativo: Espécies Arbóreas Nativas Recomendadas (Etapa 5) — ES",
+        "subfolder": "04_Selecao_Especies",
+        "file_pattern": "especies_selecionadas_{slug}.gpkg",
+        "type": "vector",
+        "column": "especie_ideal",
+        "cmap": COLOR_PALETTES["species_qualitative"],
+        "shared_colorbar": False,
+        "cbar_label": "Espécies Recomendadas",
+        "output_filename": "comparativo_etapa5_especies_selecionadas.png",
+        "mode": "global",
+    },
+}
+
+STAGE_KEY_ALIASES: Dict[str, str] = {
+    "pixels_vagos": "etapa2_pixels_vagos",
+    "ndvi": "etapa2_ndvi_mascarado",
+    "ndvi_mascarado": "etapa2_ndvi_mascarado",
+    "prioridade": "prioridade_termica",
+    "prioridade_termica": "prioridade_termica",
+    "metrica": "etapa3_metrica_espacial",
+    "metrica_espacial": "etapa3_metrica_espacial",
+    "matriz": "etapa4_matriz_decisao",
+    "matriz_decisao": "etapa4_matriz_decisao",
+    "especies": "etapa5_especies_selecionadas",
+    "especies_selecionadas": "etapa5_especies_selecionadas",
+}
+
+
+def export_comparative_multiarea_map(
+    stage_key: str = "etapa3_metrica_espacial",
+    export_enabled: bool = True,
+    output_dir: Optional[Path] = None,
+    mode: Optional[str] = None,
+    vmin: Optional[float] = None,
+    vmax: Optional[float] = None,
+    a4_format: bool = True,
+    orientation: Literal["landscape", "portrait"] = "landscape",
+    dpi: int = 300,
+    decimals: int = 2,
+    format_pt_br: bool = True,
+) -> Optional[str]:
+    """
+    Gera dinamicamente um artefato cartográfico comparativo multi-área para qualquer etapa do pipeline,
+    padronizado no formato ISO 216 A4 (paisagem/retrato) com subplots estritamente quadrados (1:1)
+    e escala global compartilhada (EnvironmentalMapScale e MapCollection).
+
+    Formatos de exportação gerados simultaneamente: PNG (300 DPI), PDF vetorial e SVG.
+    """
+    if not export_enabled or not EXPORT_MAP_IMAGES:
+        return None
+
+    from src.visualization.map_scale import MapCollection, ScaleMode
+
+    resolved_key = STAGE_KEY_ALIASES.get(stage_key, stage_key)
+    if resolved_key not in STAGE_COMPARATIVE_CONFIGS:
+        logger.warning(
+            f"[image_exporter] Etapa desconhecida '{stage_key}'. "
+            f"Opções disponíveis: {list(STAGE_COMPARATIVE_CONFIGS.keys())}"
+        )
+        return None
+
+    cfg = STAGE_COMPARATIVE_CONFIGS[resolved_key]
+    target_dir = output_dir or get_image_output_dir()
+    stage_dir = get_output_dir(cfg["subfolder"])
+
+    municipio_titles = {
+        "saomateus": "Bairro Litorâneo — São Mateus",
+        "colatina": "Bairro São Silvano — Colatina",
+        "linhares": "Bairro Shell — Linhares",
+        "vitoria": "Ilha do Frade — Vitória",
+    }
+
+    scale_mode = mode or cfg.get("mode", "global")
+    scale_vmin = vmin if vmin is not None else cfg.get("vmin")
+    scale_vmax = vmax if vmax is not None else cfg.get("vmax")
+
+    collection = MapCollection(
+        name=cfg["title"],
+        cmap=cfg.get("cmap", "viridis"),
+        mode=scale_mode,
+        vmin=scale_vmin,
+        vmax=scale_vmax,
+    )
+
+    found_any = False
+    for slug, title in municipio_titles.items():
+        filename = cfg["file_pattern"].format(slug=slug)
+        file_path = stage_dir / filename
+
+        if file_path.exists():
+            try:
+                if cfg["type"] == "raster":
+                    collection.add_map(
+                        map_or_name=slug,
+                        data=file_path,
+                        title=title,
+                    )
+                    found_any = True
+                elif cfg["type"] == "vector":
+                    layer_name = cfg.get("layer")
+                    if layer_name:
+                        gdf = gpd.read_file(file_path, layer=layer_name)
+                    else:
+                        gdf = gpd.read_file(file_path)
+                    if not gdf.empty:
+                        col = cfg.get("column")
+                        if col and col not in gdf.columns:
+                            fallback_cols = ["nome_popular", "especie_ideal", "me_p"]
+                            for fc in fallback_cols:
+                                if fc in gdf.columns:
+                                    col = fc
+                                    break
+                        collection.add_map(
+                            map_or_name=slug,
+                            data=gdf,
+                            title=title,
+                            column=col,
+                        )
+                        found_any = True
+            except Exception as e:
+                logger.warning(f"[image_exporter] Falha ao carregar '{file_path}' para painel comparativo: {e}")
+
+    if not found_any:
+        return None
+
+    out_base = target_dir / cfg["output_filename"]
+    num_maps = len(collection.maps)
+    ncols = 2 if num_maps > 1 else 1
+
+    collection.plot_grid(
+        ncols=ncols,
+        a4_format=a4_format,
+        orientation=orientation,
+        main_title=cfg["title"],
+        shared_colorbar=cfg.get("shared_colorbar", True),
+        cbar_label=cfg.get("cbar_label") or "Valor",
+        format_pt_br=format_pt_br,
+        decimals=decimals,
+        explicit_min_max=True,
+        dpi=dpi,
+        output_path=out_base,
+    )
+
+    logger.info(f"[image_exporter] Painel comparativo A4 dinâmico gerado com sucesso: {out_base}")
+    return str(out_base)
+
+
+def export_all_comparative_stage_maps(
+    stages: Optional[List[str]] = None,
+    export_enabled: bool = True,
+    output_dir: Optional[Path] = None,
+    dpi: int = 300,
+) -> Dict[str, str]:
+    """
+    Varre e exporta dinamicamente todos os painéis comparativos multi-área disponíveis (Etapas 2 a 5).
+    """
+    if not export_enabled or not EXPORT_MAP_IMAGES:
+        return {}
+
+    target_stages = stages or list(STAGE_COMPARATIVE_CONFIGS.keys())
+    results: Dict[str, str] = {}
+
+    for stage in target_stages:
+        res = export_comparative_multiarea_map(
+            stage_key=stage,
+            export_enabled=export_enabled,
+            output_dir=output_dir,
+            dpi=dpi,
+        )
+        if res:
+            results[f"comparativo_{stage}"] = res
+
+    return results
 
 
 def export_comparative_multiarea_metric_map(
@@ -442,74 +680,14 @@ def export_comparative_multiarea_metric_map(
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
 ) -> Optional[str]:
-    """
-    Gera um novo artefato cartográfico comparativo consolidado em escala global compartilhada
-    (EnvironmentalMapScale e MapCollection) reunindo os dados da Métrica Espacial (ME_p)
-    de todas as áreas de estudo já processadas (Colatina, Linhares, São Mateus, Vitória).
-
-    Não substitui nenhum artefato existente; adiciona o produto comparativo multi-área
-    em formatos PNG (300 DPI), PDF vetorial e SVG em 05_Imagens_Artefatos/.
-    """
-    if not export_enabled or not EXPORT_MAP_IMAGES:
-        return None
-
-    # Importação local para evitar ciclo
-    from src.visualization.map_scale import MapCollection, ScaleMode
-
-    target_dir = output_dir or get_image_output_dir()
-    me_dir = get_output_dir("02_Metrica_Espacial")
-
-    municipio_titles = {
-        "saomateus": "Bairro Litorâneo — São Mateus",
-        "colatina": "Bairro São Silvano — Colatina",
-        "linhares": "Bairro Shell — Linhares",
-        "vitoria": "Ilha do Frade — Vitória",
-    }
-
-    collection = MapCollection(
-        name="Comparativo de Métrica Espacial (ME_p) — ES",
-        cmap=COLOR_PALETTES.get("spatial_metric", "viridis"),
+    """Alias retrocompatível para export_comparative_multiarea_map(stage_key='etapa3_metrica_espacial')."""
+    return export_comparative_multiarea_map(
+        stage_key="etapa3_metrica_espacial",
+        export_enabled=export_enabled,
+        output_dir=output_dir,
         mode=mode,
         vmin=vmin,
         vmax=vmax,
     )
 
-    found_any = False
-    for slug, title in municipio_titles.items():
-        gpkg_path = me_dir / f"metrica_espacial_{slug}.gpkg"
-        if gpkg_path.exists():
-            try:
-                gdf = gpd.read_file(gpkg_path)
-                if not gdf.empty and "me_p" in gdf.columns:
-                    collection.add_map(
-                        map_or_name=slug,
-                        data=gdf,
-                        title=title,
-                        column="me_p",
-                    )
-                    found_any = True
-            except Exception as e:
-                logger.warning(f"[image_exporter] Falha ao carregar {gpkg_path} para comparativo: {e}")
-
-    if not found_any:
-        return None
-
-    out_base = target_dir / "comparativo_metrica_espacial_escala_global.png"
-    num_maps = len(collection.maps)
-    ncols = 2 if num_maps > 1 else 1
-
-    collection.plot_grid(
-        ncols=ncols,
-        a4_format=True,
-        orientation="landscape",
-        main_title="Painel Comparativo: Métrica Espacial de Aptidão (ME_p) — Áreas Metropolitanas ES",
-        cbar_label="Métrica Espacial ME_p (0 a 100)",
-        format_pt_br=True,
-        decimals=2,
-        explicit_min_max=True,
-        output_path=out_base,
-    )
-
-    logger.info(f"[image_exporter] Novo artefato comparativo A4 com escala global gerado: {out_base}")
-    return str(out_base)
 

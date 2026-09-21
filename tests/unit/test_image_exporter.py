@@ -88,11 +88,45 @@ def test_export_comparative_multiarea_metric_map_creates_artifacts():
 
     with tempfile.TemporaryDirectory() as tmpdir:
         out_dir = Path(tmpdir)
-        # Executar com saída redirecionada
         res = export_comparative_multiarea_metric_map(export_enabled=True, output_dir=out_dir)
-        # Se existirem gpkgs no ambiente, verifica geração de PNG, PDF e SVG
         if res is not None:
             assert Path(res).exists()
             assert Path(res).with_suffix(".pdf").exists()
             assert Path(res).with_suffix(".svg").exists()
+
+
+def test_export_comparative_multiarea_map_generic_all_stages():
+    """Testa a função generalizada export_comparative_multiarea_map e export_all_comparative_stage_maps."""
+    from src.visualization.map_exporter import (
+        export_comparative_multiarea_map,
+        export_all_comparative_stage_maps,
+        STAGE_COMPARATIVE_CONFIGS,
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_dir = Path(tmpdir)
+
+        # 1. Testar cada etapa individualmente
+        for stage_key in STAGE_COMPARATIVE_CONFIGS.keys():
+            res = export_comparative_multiarea_map(
+                stage_key=stage_key,
+                export_enabled=True,
+                output_dir=out_dir,
+                dpi=72,
+            )
+            if res is not None:
+                assert Path(res).exists()
+                assert Path(res).with_suffix(".pdf").exists()
+                assert Path(res).with_suffix(".svg").exists()
+
+        # 2. Testar exportação em lote
+        batch_res = export_all_comparative_stage_maps(
+            export_enabled=True,
+            output_dir=out_dir,
+            dpi=72,
+        )
+        assert isinstance(batch_res, dict)
+        for stage_k, path_str in batch_res.items():
+            assert Path(path_str).exists()
+
 
