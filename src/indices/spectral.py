@@ -1,0 +1,101 @@
+"""
+Implementações vetorizadas dos índices de vegetação espectrais.
+
+Índices suportados:
+- NDVI (Normalized Difference Vegetation Index) - Rouse et al. (1974)
+- SAVI (Soil-Adjusted Vegetation Index) - Huete (1988)
+- OSAVI (Optimized Soil-Adjusted Vegetation Index) - Rondeaux et al. (1996)
+- MSAVI / MSAVI2 (Modified Soil-Adjusted Vegetation Index) - Qi et al. (1994)
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from src.indices.base import register_index, VegetationIndex
+
+
+@register_index("NDVI")
+class NDVIIndex:
+    """Índice de Vegetação por Diferença Normalizada (NDVI)."""
+    name: str = "NDVI"
+    full_name: str = "Normalized Difference Vegetation Index"
+
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+        nir_f = nir.astype(np.float64)
+        red_f = red.astype(np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            denom = nir_f + red_f
+            valid_mask = (denom != 0) & (~np.isnan(nir_f)) & (~np.isnan(red_f))
+            ndvi = np.where(valid_mask, (nir_f - red_f) / denom, np.nan)
+            return ndvi.astype(np.float32)
+
+    def theoretical_bounds(self) -> tuple[float, float]:
+        return (-1.0, 1.0)
+
+
+@register_index("SAVI")
+class SAVIIndex:
+    """Índice de Vegetação Ajustado ao Solo (SAVI)."""
+    name: str = "SAVI"
+    full_name: str = "Soil-Adjusted Vegetation Index"
+
+    def __init__(self, l_factor: float = 0.5):
+        self.l_factor = float(l_factor)
+
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+        l = kwargs.get("l_factor", self.l_factor)
+        nir_f = nir.astype(np.float64)
+        red_f = red.astype(np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            denom = nir_f + red_f + l
+            valid_mask = (denom != 0) & (~np.isnan(nir_f)) & (~np.isnan(red_f))
+            savi = np.where(valid_mask, ((nir_f - red_f) / denom) * (1.0 + l), np.nan)
+            return savi.astype(np.float32)
+
+    def theoretical_bounds(self) -> tuple[float, float]:
+        return (-1.0, 1.0)
+
+
+@register_index("OSAVI")
+class OSAVIIndex:
+    """Índice de Vegetação Ajustado ao Solo Otimizado (OSAVI)."""
+    name: str = "OSAVI"
+    full_name: str = "Optimized Soil-Adjusted Vegetation Index"
+
+    def __init__(self, factor: float = 0.16):
+        self.factor = float(factor)
+
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+        factor = kwargs.get("factor", self.factor)
+        nir_f = nir.astype(np.float64)
+        red_f = red.astype(np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            denom = nir_f + red_f + factor
+            valid_mask = (denom != 0) & (~np.isnan(nir_f)) & (~np.isnan(red_f))
+            osavi = np.where(valid_mask, (nir_f - red_f) / denom, np.nan)
+            return osavi.astype(np.float32)
+
+    def theoretical_bounds(self) -> tuple[float, float]:
+        return (-1.0, 1.0)
+
+
+@register_index("MSAVI")
+class MSAVIIndex:
+    """Índice de Vegetação Ajustado ao Solo Modificado (MSAVI2)."""
+    name: str = "MSAVI"
+    full_name: str = "Modified Soil-Adjusted Vegetation Index 2"
+
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+        nir_f = nir.astype(np.float64)
+        red_f = red.astype(np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            term = 2.0 * nir_f + 1.0
+            radicand = term**2 - 8.0 * (nir_f - red_f)
+            radicand_clean = np.maximum(radicand, 0.0)
+            msavi = (term - np.sqrt(radicand_clean)) / 2.0
+            invalid = np.isnan(nir_f) | np.isnan(red_f)
+            msavi = np.where(invalid, np.nan, msavi)
+            return msavi.astype(np.float32)
+
+    def theoretical_bounds(self) -> tuple[float, float]:
+        return (-1.0, 1.0)
