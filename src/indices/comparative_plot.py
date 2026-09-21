@@ -63,33 +63,46 @@ def render_comparative_figure(
     cmap, norm = get_rdylgn_5_colormap()
     hex_colors = get_class_hex_colors()
 
-    # Dimensões da figura
-    fig = plt.figure(figsize=(16, 14), dpi=dpi)
-    
-    # Layout com GridSpec: Linha superior com os 4 mapas (2x2), Linha inferior com gráfico de área
+    # Dimensões dinâmicas baseadas no aspect ratio real da cena
+    sample_arr = results[0].normalized_array
+    H, W = sample_arr.shape
+    R = H / W
+
+    if R >= 1.0:  # Retrato ou quadrada (São Mateus, Linhares, Colatina)
+        map_w = 5.4
+        map_h = map_w * R
+        chart_h = 3.8
+        fig_w = 2 * map_w + 2.0
+        fig_h = 2 * map_h + chart_h + 3.0
+    else:  # Paisagem (Vitória)
+        map_w = 6.8
+        map_h = map_w * R
+        chart_h = 3.8
+        fig_w = 2 * map_w + 2.0
+        fig_h = 2 * map_h + chart_h + 3.0
+
+    fig = plt.figure(figsize=(fig_w, fig_h), dpi=dpi)
+
+    # GridSpec com 3 linhas: Linha 0 (Mapas 1 e 2), Linha 1 (Mapas 3 e 4), Linha 2 (Gráfico de Área)
     gs = gridspec.GridSpec(
-        nrows=2,
-        ncols=1,
-        height_ratios=[1.6, 1.0],
-        hspace=0.25,
-    )
-
-    # Subgrid para os mapas (2 linhas x 2 colunas para 4 índices)
-    n_cols_maps = 2
-    n_rows_maps = (n_indices + 1) // 2
-    gs_maps = gridspec.GridSpecFromSubplotSpec(
-        nrows=n_rows_maps,
-        ncols=n_cols_maps,
-        subplot_spec=gs[0],
-        wspace=0.15,
+        nrows=3,
+        ncols=2,
+        height_ratios=[map_h, map_h, chart_h],
+        width_ratios=[map_w, map_w],
+        wspace=0.10,
         hspace=0.22,
+        left=0.08,
+        right=0.92,
+        top=0.91,
+        bottom=0.045,
     )
 
-    # 1. Plotar Mapas com Ghost Pixels
+    # 1. Plotar Mapas com Ghost Pixels (bem grandes e com proporção idêntica)
     for idx, (res, stat) in enumerate(zip(results, stats)):
-        ax = fig.add_subplot(gs_maps[idx])
+        r_idx = idx // 2
+        c_idx = idx % 2
+        ax = fig.add_subplot(gs[r_idx, c_idx])
 
-        # Aplica injeção de Ghost Pixels (0,0)=0.0 e (-1,-1)=1.0
         plot_matrix = apply_ghost_pixels(res.normalized_array)
 
         im = ax.imshow(
@@ -99,34 +112,35 @@ def render_comparative_figure(
             interpolation="nearest",
         )
 
+        veg_area = sum(c.area_ha for c in stat.classes[2:])
         ax.set_title(
-            f"{res.name} — {res.full_name}\n(Área Vegetada > 0.4: {sum(c.area_ha for c in stat.classes[2:]):.2f} ha)",
-            fontsize=11,
+            f"{res.name} — {res.full_name}\n(Área Vegetada > 0.4: {veg_area:.2f} ha)",
+            fontsize=10.5,
             fontweight="bold",
-            pad=8,
+            pad=6,
         )
         ax.set_xticks([])
         ax.set_yticks([])
 
         # Marca sutil dos cantos para transparência metodológica dos ghost pixels
         ax.text(
-            0.02, 0.96, "Ghost Min [0,0]=0.0",
+            0.02, 0.97, "Ghost Min [0,0]=0.0",
             transform=ax.transAxes,
-            fontsize=7,
+            fontsize=7.5,
             color="#263238",
-            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cfd8dc", alpha=0.8),
+            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cfd8dc", alpha=0.85),
         )
         ax.text(
-            0.98, 0.04, "Ghost Max [n,n]=1.0",
+            0.98, 0.03, "Ghost Max [n,n]=1.0",
             transform=ax.transAxes,
-            fontsize=7,
+            fontsize=7.5,
             color="#263238",
             ha="right",
-            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cfd8dc", alpha=0.8),
+            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cfd8dc", alpha=0.85),
         )
 
-    # 2. Plotar Gráfico Comparativo de Área por Classe
-    ax_chart = fig.add_subplot(gs[1])
+    # 2. Plotar Gráfico Comparativo de Área por Classe (alinhado com as duas colunas)
+    ax_chart = fig.add_subplot(gs[2, :])
     
     index_names = [r.name for r in results]
     x_indices = np.arange(len(index_names))
@@ -149,41 +163,37 @@ def render_comparative_figure(
             label=CLASS_LABELS[c_idx],
         )
 
-        # Anotação com porcentagem no topo de cada barra
         for bar, pct in zip(bars, percentages):
             height = bar.get_height()
             if height > 0:
                 ax_chart.text(
                     bar.get_x() + bar.get_width() / 2.0,
-                    height + 0.02 * max(1.0, max(areas_ha)),
+                    height + 0.3,
                     f"{pct:.1f}%",
                     ha="center",
                     va="bottom",
-                    fontsize=7,
-                    fontweight="semibold",
-                    rotation=90 if n_indices > 4 else 0,
+                    fontsize=8,
+                    fontweight="bold",
                 )
 
     ax_chart.set_xticks(x_indices)
     ax_chart.set_xticklabels(index_names, fontsize=11, fontweight="bold")
-    ax_chart.set_ylabel("Área Superficial (hectares - ha)", fontsize=10, fontweight="bold")
+    ax_chart.set_ylabel("Área Superficial (ha)", fontsize=10, fontweight="bold")
     ax_chart.set_title(
         "Distribuição Quantitativa da Cobertura de Área por Classe de Cor (RdYlGn)",
-        fontsize=12,
+        fontsize=11.5,
         fontweight="bold",
-        pad=10,
+        pad=8,
     )
     ax_chart.grid(axis="y", linestyle="--", alpha=0.5)
     
-    # Ajuste do limite Y para comportar os rótulos de texto
     max_val = max(max(s.classes[c].area_ha for c in range(n_classes)) for s in stats)
-    ax_chart.set_ylim(0, max_val * 1.22)
+    ax_chart.set_ylim(0, max_val * 1.32)
 
-    # Legenda categórica compartilhada
     ax_chart.legend(
         title="Classes de Vigor Vegetativo (Normalização [0, 1])",
-        title_fontsize=10,
-        fontsize=9,
+        title_fontsize=9.5,
+        fontsize=8.5,
         loc="upper right",
         framealpha=0.95,
         edgecolor="#b0bec5",
@@ -193,17 +203,17 @@ def render_comparative_figure(
     fig.suptitle(
         f"Comparativo Multiespectral de Índices de Vegetação — {city_name} (Data: {date_str})\n"
         f"Satélite CBERS-4A / WPM Pansharpened (Resolução: 2,0 m) — Escala Discreta RdYlGn com Calibração Absoluta",
-        fontsize=14,
+        fontsize=13.5,
         fontweight="bold",
-        y=0.985,
+        y=0.965,
     )
 
     plt.figtext(
         0.5,
-        0.015,
+        0.012,
         "Projeção Cartográfica: SIRGAS 2000 / UTM Zona 24S (EPSG:31984) | Normalização Física: (Índice + 1) / 2 | Ghost Pixels de Controle: [0,0]=0 e [n,n]=1",
         ha="center",
-        fontsize=8.5,
+        fontsize=8,
         color="#37474f",
     )
 
