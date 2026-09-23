@@ -17,6 +17,7 @@ from src.indices.base import register_index, VegetationIndex
 @register_index("NDVI")
 class NDVIIndex:
     """Índice de Vegetação por Diferença Normalizada (NDVI)."""
+
     name: str = "NDVI"
     full_name: str = "Normalized Difference Vegetation Index"
 
@@ -36,6 +37,7 @@ class NDVIIndex:
 @register_index("SAVI")
 class SAVIIndex:
     """Índice de Vegetação Ajustado ao Solo (SAVI)."""
+
     name: str = "SAVI"
     full_name: str = "Soil-Adjusted Vegetation Index"
 
@@ -59,6 +61,7 @@ class SAVIIndex:
 @register_index("OSAVI")
 class OSAVIIndex:
     """Índice de Vegetação Ajustado ao Solo Otimizado (OSAVI)."""
+
     name: str = "OSAVI"
     full_name: str = "Optimized Soil-Adjusted Vegetation Index"
 
@@ -72,7 +75,9 @@ class OSAVIIndex:
         with np.errstate(divide="ignore", invalid="ignore"):
             denom = nir_f + red_f + factor
             valid_mask = (denom != 0) & (~np.isnan(nir_f)) & (~np.isnan(red_f))
-            osavi = np.where(valid_mask, (nir_f - red_f) / denom, np.nan)
+            osavi = np.where(
+                valid_mask, ((1 + factor) * (nir_f - red_f)) / denom, np.nan
+            )
             return osavi.astype(np.float32)
 
     def theoretical_bounds(self) -> tuple[float, float]:
@@ -82,6 +87,7 @@ class OSAVIIndex:
 @register_index("MSAVI")
 class MSAVIIndex:
     """Índice de Vegetação Ajustado ao Solo Modificado (MSAVI2)."""
+
     name: str = "MSAVI"
     full_name: str = "Modified Soil-Adjusted Vegetation Index 2"
 
