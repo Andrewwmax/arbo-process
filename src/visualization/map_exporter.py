@@ -362,7 +362,7 @@ def export_all_pipeline_stage_maps(
             ref_raster_path,
             out_png,
             f"Etapa 1: Cobertura Vegetal de Referência ({spec_idx}) — {municipio_slug.upper()}",
-            cmap=COLOR_PALETTES.get(spec_idx.lower(), COLOR_PALETTES["ndvi"]),
+            cmap=COLOR_PALETTES.get("etapa1", "RdYlGn"),
             cbar_label=f"Índice {spec_idx}",
             municipio_slug=municipio_slug,
             spectral_index=spec_idx,

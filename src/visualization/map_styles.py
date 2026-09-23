@@ -53,6 +53,7 @@ COLOR_PALETTES: Dict[str, str] = {
     "savi": "YlGn",
     "osavi": "YlGn",
     "msavi": "YlGn",
+    "etapa1": "RdYlGn",              # Vermelho (baixo) -> Amarelo -> Verde (alto) para índice de referência
     "priority": "YlOrRd",            # Amarelo -> Laranja -> Vermelho para prioridade térmica
     "spatial_metric": "viridis",     # Viridis contínuo para nota ME_p (0 a 100)
     "species_qualitative": "tab20",  # Paleta categórica para espécies nativas
