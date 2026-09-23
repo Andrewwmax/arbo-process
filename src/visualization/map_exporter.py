@@ -14,6 +14,7 @@ import rasterio
 from rasterio.plot import show
 
 from src.config import get_output_dir, EXPORT_MAP_IMAGES
+from src.indices.base import get_registered_index
 from src.logs.the_logger import get_app_logger
 from src.visualization.map_styles import (
     MAP_RENDER_CONFIG,
@@ -56,10 +57,19 @@ def plotar_raster(
     cmap: str = "YlGn",
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
+    spectral_index: Optional[str] = None,
+    red_band: int = 3,
+    nir_band: int = 4,
 ) -> Tuple[np.ndarray, Tuple[float, float, float, float]]:
     """Lê e plota uma camada raster GeoTIFF no eixo principal."""
     with rasterio.open(raster_path) as src:
-        arr = src.read(1)
+        if src.count >= max(red_band, nir_band) and spectral_index:
+            red = src.read(red_band)
+            nir = src.read(nir_band)
+            calc_idx = get_registered_index(spectral_index.upper())
+            arr = calc_idx.compute(nir=nir, red=red)
+        else:
+            arr = src.read(1)
         bounds = (src.bounds.left, src.bounds.bottom, src.bounds.right, src.bounds.top)
 
         arr_masked = np.ma.masked_invalid(arr)
@@ -281,6 +291,7 @@ def export_raster_to_image(
     vmax: Optional[float] = None,
     cbar_label: str = "Valor",
     municipio_slug: Optional[str] = None,
+    spectral_index: Optional[str] = None,
 ) -> str:
     """
     Renderiza um raster GeoTIFF como mapa cartográfico PNG/PDF/SVG.
@@ -292,7 +303,9 @@ def export_raster_to_image(
         return ""
 
     fig, ax = configurar_figura()
-    im, bounds = plotar_raster(ax, raster_path, cmap=cmap, vmin=vmin, vmax=vmax)
+    im, bounds = plotar_raster(
+        ax, raster_path, cmap=cmap, vmin=vmin, vmax=vmax, spectral_index=spectral_index
+    )
 
     adicionar_colorbar(fig, ax, im, cbar_label)
     adicionar_escala(ax)
@@ -330,6 +343,31 @@ def export_all_pipeline_stage_maps(
             f"{k}: {v}" for k, v in pipeline_params.items()
         )
 
+    spec_idx = (pipeline_params.get("spectral_index") if pipeline_params else None) or "NDVI"
+    spec_idx = str(spec_idx).upper()
+
+    # 0. Etapa 1: Cobertura Vegetal Bruta do Índice de Referência (Cena Completa)
+    ref_raster_str = pipeline_params.get("raster_tif_path") if pipeline_params else None
+    ref_raster_path = Path(ref_raster_str) if ref_raster_str else None
+    if not ref_raster_path or not ref_raster_path.exists():
+        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
+        candidates = list((base_dir / "02_Raster_NDVI" / municipio_slug).glob("*.tif"))
+        if candidates:
+            norm_cands = [c for c in candidates if "NORMALIZADO" in c.name.upper()]
+            ref_raster_path = norm_cands[0] if norm_cands else candidates[0]
+
+    if ref_raster_path and ref_raster_path.exists():
+        out_png = img_dir / f"{municipio_slug}_etapa1_{spec_idx.lower()}.png"
+        rendered_images[f"etapa1_{spec_idx.lower()}"] = export_raster_to_image(
+            ref_raster_path,
+            out_png,
+            f"Etapa 1: Cobertura Vegetal de Referência ({spec_idx}) — {municipio_slug.upper()}",
+            cmap=COLOR_PALETTES.get(spec_idx.lower(), COLOR_PALETTES["ndvi"]),
+            cbar_label=f"Índice {spec_idx}",
+            municipio_slug=municipio_slug,
+            spectral_index=spec_idx,
+        )
+
     # 1. Etapa 2: Pixels Vagos
     pixels_vagos_gpkg = (
         get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
@@ -344,19 +382,25 @@ def export_all_pipeline_stage_maps(
             municipio_slug=municipio_slug,
         )
 
-    # 2. Etapa 2: GeoTIFF NDVI Mascarado
-    ndvi_tif = (
-        get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif"
+    # 2. Etapa 2: GeoTIFF de Índice de Vegetação Mascarado (NDVI, SAVI, OSAVI, MSAVI)
+    veg_tif = (
+        get_output_dir("01_Pixels_Vagos") / f"{spec_idx.lower()}_mascarado_{municipio_slug}.tif"
     )
-    if ndvi_tif.exists():
-        out_png = img_dir / f"{municipio_slug}_etapa2_ndvi_mascarado.png"
-        rendered_images["etapa2_ndvi_mascarado"] = export_raster_to_image(
-            ndvi_tif,
+    if not veg_tif.exists():
+        veg_tif = (
+            get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif"
+        )
+
+    if veg_tif.exists():
+        out_png = img_dir / f"{municipio_slug}_etapa2_{spec_idx.lower()}_mascarado.png"
+        rendered_images[f"etapa2_{spec_idx.lower()}_mascarado"] = export_raster_to_image(
+            veg_tif,
             out_png,
-            f"Etapa 2: Cobertura Vegetal NDVI Mascarada — {municipio_slug.upper()}",
-            cmap=COLOR_PALETTES["ndvi"],
-            cbar_label="Índice NDVI",
+            f"Etapa 2: Cobertura Vegetal {spec_idx} Mascarada — {municipio_slug.upper()}",
+            cmap=COLOR_PALETTES.get(spec_idx.lower(), COLOR_PALETTES["ndvi"]),
+            cbar_label=f"Índice {spec_idx}",
             municipio_slug=municipio_slug,
+            spectral_index=spec_idx,
         )
 
     # 3. Etapa 2 Extra: Mapa de Calor de Prioridade Térmica (PI)

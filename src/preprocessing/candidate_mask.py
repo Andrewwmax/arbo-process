@@ -18,6 +18,7 @@ from shapely.geometry import Polygon, Point
 
 from src.config import (
     MAX_NDVI_THRESHOLD,
+    MAX_INDEX_THRESHOLD,
     MIN_SIDEWALK_WIDTH,
     DEFAULT_CRS,
     get_output_dir,
@@ -74,17 +75,23 @@ def extract_vacant_centroids_from_raster_data(
     transform: Affine,
     crs: str,
     sidewalk_gdf: gpd.GeoDataFrame,
-    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> gpd.GeoDataFrame:
     """
-    Converte uma matriz numpy de NDVI e sua transformação Affine em um GeoDataFrame de Centroides.
+    Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame de Centroides.
     """
-    logger.debug(f"Extraindo centroides de matriz de forma {ndvi_array.shape} com max_ndvi < {max_ndvi}")
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    logger.debug(f"Extraindo centroides de matriz de forma {ndvi_array.shape} com max_index < {effective_max}")
     
-    # Condição: NDVI vago (< max_ndvi) e válido (>= -1.0)
-    valid_mask = (ndvi_array < max_ndvi) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
+    # Condição: índice vago (< effective_max) e válido (>= -1.0)
+    valid_mask = (ndvi_array < effective_max) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
     rows, cols = np.where(valid_mask)
     
     if len(rows) == 0:
@@ -122,20 +129,35 @@ def extract_vacant_centroids_from_raster_data(
     return filtered_gdf
 
 
+from src.indices.base import get_registered_index
+
+
 def process_ndvi_tif_file(
     tif_path: str,
     sidewalk_gpkg_path: Optional[str] = None,
-    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
+    spectral_index: str = "NDVI",
+    red_band: int = 3,
+    nir_band: int = 4,
 ) -> gpd.GeoDataFrame:
     """
-    Lê um arquivo GeoTIFF real de NDVI (.tif) via Rasterio e extrai os centroides de pixels vagos.
+    Lê um arquivo GeoTIFF de vegetação (.tif) via Rasterio e extrai os centroides de pixels vagos.
+    Suporta tanto rasters pré-calculados (1 banda) quanto imagens multiespectrais (4 bandas Red/NIR),
+    calculando o índice espectral selecionado (NDVI, SAVI, OSAVI, MSAVI).
     """
-    logger.info(f"Processando arquivo GeoTIFF de NDVI: {tif_path}")
+    idx_name = spectral_index.upper()
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    logger.info(f"Processando arquivo GeoTIFF de vegetação ({idx_name}) com limiar < {effective_max}: {tif_path}")
     
     if not os.path.exists(tif_path):
-        raise FileNotFoundError(f"Arquivo raster NDVI não encontrado: {tif_path}")
+        raise FileNotFoundError(f"Arquivo raster de vegetação não encontrado: {tif_path}")
         
     sidewalk_gdf = None
     if sidewalk_gpkg_path and os.path.exists(sidewalk_gpkg_path):
@@ -145,48 +167,86 @@ def process_ndvi_tif_file(
     with rasterio.open(tif_path) as dataset:
         raster_crs = dataset.crs.to_string() if dataset.crs else DEFAULT_CRS
         
+        # Determinar se a imagem é multiespectral (>= 4 bandas) ou índice pré-calculado (1 banda)
+        is_multispectral = dataset.count >= max(red_band, nir_band)
+
         if sidewalk_gdf is not None and not sidewalk_gdf.empty:
             sidewalk_proj = sidewalk_gdf.to_crs(raster_crs)
             geoms = [geom for geom in sidewalk_proj.geometry if geom.is_valid]
             
             try:
                 masked_data, masked_transform = rasterio_mask(dataset, geoms, crop=True, nodata=np.nan)
-                ndvi_array = masked_data[0]
+                if is_multispectral:
+                    red = masked_data[red_band - 1]
+                    nir = masked_data[nir_band - 1]
+                    calc_idx = get_registered_index(idx_name)
+                    veg_array = calc_idx.compute(nir=nir, red=red)
+                else:
+                    veg_array = masked_data[0]
                 transform = masked_transform
             except Exception as e:
                 logger.warning(f"Falha no recorte mascarado do raster ({e}). Processando matriz completa.")
-                ndvi_array = dataset.read(1)
+                if is_multispectral:
+                    red = dataset.read(red_band)
+                    nir = dataset.read(nir_band)
+                    calc_idx = get_registered_index(idx_name)
+                    veg_array = calc_idx.compute(nir=nir, red=red)
+                else:
+                    veg_array = dataset.read(1)
                 transform = dataset.transform
         else:
-            ndvi_array = dataset.read(1)
+            if is_multispectral:
+                red = dataset.read(red_band)
+                nir = dataset.read(nir_band)
+                calc_idx = get_registered_index(idx_name)
+                veg_array = calc_idx.compute(nir=nir, red=red)
+            else:
+                veg_array = dataset.read(1)
             transform = dataset.transform
             
         centroids_gdf = extract_vacant_centroids_from_raster_data(
-            ndvi_array=ndvi_array,
+            ndvi_array=veg_array,
             transform=transform,
             crs=raster_crs,
             sidewalk_gdf=sidewalk_gdf,
-            max_ndvi=max_ndvi,
+            max_index_threshold=effective_max,
             min_sidewalk_width=min_sidewalk_width,
             width_pts_gdf=width_pts_gdf,
         )
+        if not centroids_gdf.empty:
+            centroids_gdf["indice_vegetacao"] = centroids_gdf["ndvi"]
+            centroids_gdf["tipo_indice"] = idx_name
         
     return centroids_gdf
+
+
+# Alias para generalização conceitual
+process_vegetation_index_tif_file = process_ndvi_tif_file
 
 
 def export_masked_ndvi_tif(
     tif_path: str,
     sidewalk_gpkg_path: Optional[str],
     output_tif_path: str,
-    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
+    spectral_index: str = "NDVI",
+    red_band: int = 3,
+    nir_band: int = 4,
 ) -> str:
     """
-    Gera e salva a imagem raster GeoTIFF com a máscara de NDVI (< max_ndvi) e recorte de calçada,
+    Gera e salva a imagem raster GeoTIFF com a máscara do índice de vegetação (< max_index_threshold) e recorte de calçada,
     preservando o georreferenciamento (CRS, Affine transform, dimensões e metadados) e os valores originais.
     """
-    logger.info(f"Gerando GeoTIFF mascarado de NDVI: {output_tif_path}")
+    idx_name = spectral_index.upper()
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    logger.info(f"Gerando GeoTIFF mascarado de vegetação ({idx_name}) com limiar < {effective_max}: {output_tif_path}")
     if not os.path.exists(tif_path):
-        raise FileNotFoundError(f"Arquivo raster NDVI não encontrado: {tif_path}")
+        raise FileNotFoundError(f"Arquivo raster de vegetação não encontrado: {tif_path}")
 
     sidewalk_gdf = None
     if sidewalk_gpkg_path and os.path.exists(sidewalk_gpkg_path):
@@ -194,7 +254,16 @@ def export_masked_ndvi_tif(
 
     with rasterio.open(tif_path) as src:
         profile = src.profile.copy()
-        ndvi_array = src.read(1)
+        is_multispectral = src.count >= max(red_band, nir_band)
+
+        if is_multispectral:
+            red = src.read(red_band)
+            nir = src.read(nir_band)
+            calc_idx = get_registered_index(idx_name)
+            veg_array = calc_idx.compute(nir=nir, red=red)
+        else:
+            veg_array = src.read(1)
+
         raster_crs = src.crs.to_string() if src.crs else DEFAULT_CRS
 
         if sidewalk_gdf is not None and not sidewalk_gdf.empty:
@@ -206,14 +275,14 @@ def export_masked_ndvi_tif(
                 spatial_mask = ~np.isnan(sidewalk_array)
             except Exception as e:
                 logger.warning(f"Falha ao aplicar máscara espacial de calçadas no GeoTIFF ({e}).")
-                spatial_mask = np.ones(ndvi_array.shape, dtype=bool)
+                spatial_mask = np.ones(veg_array.shape, dtype=bool)
         else:
-            spatial_mask = np.ones(ndvi_array.shape, dtype=bool)
+            spatial_mask = np.ones(veg_array.shape, dtype=bool)
 
-        vacant_condition = (ndvi_array < max_ndvi) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
+        vacant_condition = (veg_array < effective_max) & (veg_array >= -1.0) & (~np.isnan(veg_array))
         final_mask = vacant_condition & spatial_mask
 
-        masked_ndvi = np.where(final_mask, ndvi_array, np.nan).astype(np.float32)
+        masked_veg = np.where(final_mask, veg_array, np.nan).astype(np.float32)
 
         profile.update(
             driver="GTiff",
@@ -226,22 +295,33 @@ def export_masked_ndvi_tif(
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         with rasterio.open(output_path, "w", **profile) as dst:
-            dst.write(masked_ndvi, 1)
+            dst.write(masked_veg, 1)
 
         logger.info(f"Artefato raster GeoTIFF mascarado salvo com sucesso: {output_path}")
         return str(output_path)
 
 
+# Alias para generalização conceitual
+export_masked_vegetation_tif = export_masked_ndvi_tif
+
+
 def filter_vacant_centroids(
     centroids_gdf: gpd.GeoDataFrame,
-    max_ndvi: float = MAX_NDVI_THRESHOLD,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
 ) -> gpd.GeoDataFrame:
     """
-    Filtra centroides de cova candidatos atendendo aos critérios de NDVI e largura de calçada.
+    Filtra centroides de cova candidatos atendendo aos critérios de índice de vegetação e largura de calçada.
     """
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    col = "indice_vegetacao" if "indice_vegetacao" in centroids_gdf.columns else "ndvi"
     filtered = centroids_gdf[
-        (centroids_gdf["ndvi"] < max_ndvi) &
+        (centroids_gdf[col] < effective_max) &
         (centroids_gdf["largura_calcada_m"] >= min_sidewalk_width)
     ].copy()
     

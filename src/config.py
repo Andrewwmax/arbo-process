@@ -37,8 +37,23 @@ def get_env(key: str, default: T, cast_type: Type[T] = str) -> T:
 # Sistema de Referência de Coordenadas Padrão (SIRGAS 2000 / UTM zone 24S)
 DEFAULT_CRS: str = get_env("ARBO_DEFAULT_CRS", "EPSG:31984", str)
 
-# Filtro e Corte de NDVI
+# Definição e Seleção do Índice Espectral de Vegetação
+AVAILABLE_SPECTRAL_INDICES: list[str] = ["NDVI", "SAVI", "OSAVI", "MSAVI"]
+DEFAULT_SPECTRAL_INDEX: str = get_env("ARBO_SPECTRAL_INDEX", "NDVI", str).upper()
+
+# Filtro e Corte Genérico do Limiar do Índice de Vegetação (Ex: NDVI, SAVI, OSAVI, MSAVI)
 MAX_NDVI_THRESHOLD: float = get_env("ARBO_MAX_NDVI", 0.3, float)
+MAX_INDEX_THRESHOLD: float = get_env(
+    "ARBO_MAX_INDEX_THRESHOLD",
+    get_env("ARBO_MAX_VEGETATION_INDEX", MAX_NDVI_THRESHOLD, float),
+    float,
+)
+MAX_VEGETATION_INDEX_THRESHOLD: float = MAX_INDEX_THRESHOLD
+
+# Caminhos Explícitos Customizados Opcionais (Overrides)
+CUSTOM_VEGETATION_RASTER_PATH: str = get_env("ARBO_CUSTOM_VEGETATION_RASTER_PATH", "", str)
+CUSTOM_SIDEWALK_VECTOR_PATH: str = get_env("ARBO_CUSTOM_SIDEWALK_VECTOR_PATH", "", str)
+CUSTOM_SPECIES_CSV_PATH: str = get_env("ARBO_CUSTOM_SPECIES_CSV_PATH", "", str)
 
 # Parâmetros de Geometria e Largura de Calçadas
 MIN_SIDEWALK_WIDTH: float = get_env("ARBO_MIN_SIDEWALK_WIDTH", 1.5, float)

@@ -72,23 +72,43 @@ def render_comparative_figure(
         map_w = 5.4
         map_h = map_w * R
         chart_h = 3.8
-        fig_w = 2 * map_w + 2.0
-        fig_h = 2 * map_h + chart_h + 3.0
     else:  # Paisagem (Vitória)
         map_w = 6.8
         map_h = map_w * R
         chart_h = 3.8
+
+    if n_indices == 1:
+        ncols = 1
+        nrows = 2
+        height_ratios = [map_h, chart_h]
+        width_ratios = [map_w]
+        fig_w = map_w + 3.0
+        fig_h = map_h + chart_h + 2.5
+        chart_grid_pos = (1, 0)
+    elif n_indices == 2:
+        ncols = 2
+        nrows = 2
+        height_ratios = [map_h, chart_h]
+        width_ratios = [map_w, map_w]
+        fig_w = 2 * map_w + 2.0
+        fig_h = map_h + chart_h + 2.5
+        chart_grid_pos = (1, slice(None))
+    else:
+        ncols = 2
+        nrows = 3
+        height_ratios = [map_h, map_h, chart_h]
+        width_ratios = [map_w, map_w]
         fig_w = 2 * map_w + 2.0
         fig_h = 2 * map_h + chart_h + 3.0
+        chart_grid_pos = (2, slice(None))
 
     fig = plt.figure(figsize=(fig_w, fig_h), dpi=dpi)
 
-    # GridSpec com 3 linhas: Linha 0 (Mapas 1 e 2), Linha 1 (Mapas 3 e 4), Linha 2 (Gráfico de Área)
     gs = gridspec.GridSpec(
-        nrows=3,
-        ncols=2,
-        height_ratios=[map_h, map_h, chart_h],
-        width_ratios=[map_w, map_w],
+        nrows=nrows,
+        ncols=ncols,
+        height_ratios=height_ratios,
+        width_ratios=width_ratios,
         wspace=0.10,
         hspace=0.22,
         left=0.08,
@@ -99,8 +119,8 @@ def render_comparative_figure(
 
     # 1. Plotar Mapas com Ghost Pixels (bem grandes e com proporção idêntica)
     for idx, (res, stat) in enumerate(zip(results, stats)):
-        r_idx = idx // 2
-        c_idx = idx % 2
+        r_idx = idx // ncols
+        c_idx = idx % ncols
         ax = fig.add_subplot(gs[r_idx, c_idx])
 
         plot_matrix = apply_ghost_pixels(res.normalized_array)
@@ -139,8 +159,11 @@ def render_comparative_figure(
             bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cfd8dc", alpha=0.85),
         )
 
-    # 2. Plotar Gráfico Comparativo de Área por Classe (alinhado com as duas colunas)
-    ax_chart = fig.add_subplot(gs[2, :])
+    # 2. Plotar Gráfico Comparativo de Área por Classe
+    if isinstance(chart_grid_pos[1], slice):
+        ax_chart = fig.add_subplot(gs[chart_grid_pos[0], :])
+    else:
+        ax_chart = fig.add_subplot(gs[chart_grid_pos[0], chart_grid_pos[1]])
     
     index_names = [r.name for r in results]
     x_indices = np.arange(len(index_names))

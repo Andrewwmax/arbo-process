@@ -50,6 +50,9 @@ NEATLINE_CONFIG: Dict[str, Any] = {
 # Paletas de Cores por Tipo de Camada Cartográfica (Cientificamente Aprovadas)
 COLOR_PALETTES: Dict[str, str] = {
     "ndvi": "YlGn",                  # Verde contínuo para cobertura de vegetação
+    "savi": "YlGn",
+    "osavi": "YlGn",
+    "msavi": "YlGn",
     "priority": "YlOrRd",            # Amarelo -> Laranja -> Vermelho para prioridade térmica
     "spatial_metric": "viridis",     # Viridis contínuo para nota ME_p (0 a 100)
     "species_qualitative": "tab20",  # Paleta categórica para espécies nativas

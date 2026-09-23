@@ -75,9 +75,7 @@ class OSAVIIndex:
         with np.errstate(divide="ignore", invalid="ignore"):
             denom = nir_f + red_f + factor
             valid_mask = (denom != 0) & (~np.isnan(nir_f)) & (~np.isnan(red_f))
-            osavi = np.where(
-                valid_mask, ((1 + factor) * (nir_f - red_f)) / denom, np.nan
-            )
+            osavi = np.where(valid_mask, (nir_f - red_f) / denom, np.nan)
             return osavi.astype(np.float32)
 
     def theoretical_bounds(self) -> tuple[float, float]:

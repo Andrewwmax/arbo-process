@@ -39,28 +39,40 @@ def parse_args() -> argparse.Namespace:
         description="Pipeline Modular de Índices de Vegetação Multitemporais (NDVI, SAVI, OSAVI, MSAVI)."
     )
     parser.add_argument(
-        "--input-dir",
+        "--input-multispectral-dir", "--input-dir",
+        dest="input_dir",
         type=Path,
         default=DEFAULT_INPUT_DIR,
-        help=f"Diretório contendo as imagens multiespectrais mescladas (Padrão: {DEFAULT_INPUT_DIR})",
+        help=f"Diretório de entrada contendo as imagens multiespectrais brutas/mescladas de 4 bandas (Padrão: {DEFAULT_INPUT_DIR})",
     )
     parser.add_argument(
-        "--single-file",
+        "--single-multispectral-file", "--single-file",
+        dest="single_file",
         type=Path,
         default=None,
-        help="Executa o pipeline para um único arquivo GeoTIFF específico.",
+        help="Caminho explícito para executar o pipeline em um único arquivo GeoTIFF multiespectral (4 bandas).",
     )
     parser.add_argument(
-        "--output-comparatives",
+        "--output-comparatives-dir", "--output-comparatives",
+        dest="output_comparatives",
         type=Path,
         default=DEFAULT_COMP_DIR,
         help=f"Diretório de destino dos painéis comparativos PNG/PDF (Padrão: {DEFAULT_COMP_DIR})",
     )
     parser.add_argument(
-        "--output-rasters",
+        "--output-rasters-dir", "--output-rasters",
+        dest="output_rasters",
         type=Path,
         default=DEFAULT_RAST_DIR,
-        help=f"Diretório de destino dos rasters GeoTIFF (Padrão: {DEFAULT_RAST_DIR})",
+        help=f"Diretório de destino dos rasters GeoTIFF dos índices gerados (Padrão: {DEFAULT_RAST_DIR})",
+    )
+    parser.add_argument(
+        "--indices", "--index",
+        dest="indices",
+        nargs="+",
+        type=str,
+        default=None,
+        help="Índice(s) espectral(is) a processar (escolhas: NDVI, SAVI, OSAVI, MSAVI, ou ALL para todos. Padrão: ALL).",
     )
     parser.add_argument(
         "--red-band",
@@ -97,10 +109,18 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
 
+    # Normalização da lista de índices informados
+    selected_indices = None
+    if args.indices:
+        upper_indices = [idx.strip().upper() for idx in args.indices]
+        if "ALL" not in upper_indices:
+            selected_indices = upper_indices
+
     pipeline = VegetationIndicesPipeline(
         red_band=args.red_band,
         nir_band=args.nir_band,
         normalization_method=args.normalization,
+        indices=selected_indices,
         dpi=args.dpi,
     )
 
