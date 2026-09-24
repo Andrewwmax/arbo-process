@@ -116,12 +116,16 @@ def save_spatial_metric_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
     output_dir: str = None,
+    spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 3.
     """
-    output_path = get_output_dir("02_Metrica_Espacial") / f"metrica_espacial_{municipio_slug}.gpkg"
+    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
+    target_dir = Path(output_dir) if output_dir else get_output_dir("02_Metrica_Espacial")
+    output_path = target_dir / f"metrica_espacial_{municipio_slug}{idx_suffix}.gpkg"
     
     gdf.to_file(output_path, driver="GPKG", layer="metrica_espacial")
     logger.info(f"Artefato de Métrica Espacial salvo: {output_path}")
     return str(output_path)
+

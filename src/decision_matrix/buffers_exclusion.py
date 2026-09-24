@@ -62,12 +62,15 @@ def save_decision_matrix_artifact(
     buffers_dict: Dict[str, gpd.GeoDataFrame],
     municipio_slug: str,
     output_dir: str = None,
+    spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 4 contendo a camada de centroides
     filtrados e as camadas de buffers de exclusão.
     """
-    output_path = get_output_dir("03_Matriz_Decisao") / f"matriz_decisao_{municipio_slug}.gpkg"
+    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
+    target_dir = Path(output_dir) if output_dir else get_output_dir("03_Matriz_Decisao")
+    output_path = target_dir / f"matriz_decisao_{municipio_slug}{idx_suffix}.gpkg"
     
     centroids_gdf.to_file(output_path, driver="GPKG", layer="centroides_avaliados")
     
@@ -77,3 +80,4 @@ def save_decision_matrix_artifact(
             
     logger.info(f"Artefato de Matriz de Decisão salvo: {output_path}")
     return str(output_path)
+

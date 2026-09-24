@@ -2,7 +2,7 @@
 Módulo geometry.py: Responsável por carregamento e higienização geométrica.
 """
 
-from typing import Union, List
+from typing import Union, List, Optional
 from pathlib import Path
 import geopandas as gpd
 from shapely.geometry import Polygon, MultiPolygon
@@ -46,6 +46,8 @@ def load_all_polygons(file_path: str) -> List[Polygon]:
         if geom is None or geom.is_empty:
             continue
         cleaned = clean_geometry(geom)
+        if cleaned is None:
+            continue
         if isinstance(cleaned, Polygon):
             if cleaned.area > 0.1:
                 polygons.append(cleaned)
@@ -58,12 +60,13 @@ def load_all_polygons(file_path: str) -> List[Polygon]:
     return polygons
 
 
-def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.5) -> Union[Polygon, MultiPolygon]:
+def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.5) -> Optional[Union[Polygon, MultiPolygon]]:
     """
     Corrige geometrias inválidas via make_valid() e remove furos/buracos internos pequenos.
+    Retorna None se a geometria não contiver polígonos válidos (ex: linhas ou pontos espúrios).
     """
     if geom is None or geom.is_empty:
-        raise ValueError("Geometria nula ou vazia fornecida para limpeza.")
+        return None
 
     if not geom.is_valid:
         logger.debug("Geometria inválida detectada. Aplicando make_valid().")
@@ -88,7 +91,8 @@ def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.
         # Se make_valid retornou GeometryCollection, extrai apenas os Polígonos
         polys = [g for g in getattr(geom, "geoms", [geom]) if isinstance(g, (Polygon, MultiPolygon))]
         if not polys:
-            raise ValueError(f"Impossível extrair polígono válido da geometria tipo {type(geom)}")
+            return None
         cleaned = polys[0] if len(polys) == 1 else MultiPolygon(polys)
 
     return cleaned
+

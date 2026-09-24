@@ -130,7 +130,9 @@ def plotar_vetores(
                 )
 
                 # Criar colorbar vetorial para a métrica numérica (ex: ME_p)
-                sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=vmin, vmax=vmax))
+                sm = plt.cm.ScalarMappable(
+                    cmap=cmap, norm=plt.Normalize(vmin=vmin, vmax=vmax)
+                )
                 sm._A = []
                 cbar = fig.colorbar(sm, ax=ax, fraction=0.036, pad=0.04, shrink=0.8)
                 cbar.set_label(cbar_label, fontsize=10, labelpad=8)
@@ -168,9 +170,22 @@ def plotar_vetores(
 
             # Legenda manual de elementos das camadas vetoriais
             legend_elements = [
-                plt.Line2D([0], [0], color=VECTOR_STYLES["sidewalk"]["color"], lw=1.5, label="Alinhamento de Calçada"),
-                plt.Line2D([0], [0], marker="o", color="w", label="Cova Vaga Candidata",
-                           markerfacecolor=VECTOR_STYLES["vacant_centroid"]["color"], markersize=8),
+                plt.Line2D(
+                    [0],
+                    [0],
+                    color=VECTOR_STYLES["sidewalk"]["color"],
+                    lw=1.5,
+                    label="Alinhamento de Calçada",
+                ),
+                plt.Line2D(
+                    [0],
+                    [0],
+                    marker="o",
+                    color="w",
+                    label="Cova Vaga Candidata",
+                    markerfacecolor=VECTOR_STYLES["vacant_centroid"]["color"],
+                    markersize=8,
+                ),
             ]
             leg = ax.legend(
                 handles=legend_elements,
@@ -193,9 +208,13 @@ def adicionar_colorbar(fig: plt.Figure, ax: plt.Axes, im: Any, label: str) -> No
     cbar.ax.tick_params(labelsize=9)
 
 
-def formatar_eixos(ax: plt.Axes, bounds_utm: Tuple[float, float, float, float], title: str) -> None:
+def formatar_eixos(
+    ax: plt.Axes, bounds_utm: Tuple[float, float, float, float], title: str
+) -> None:
     """Aplica o título cartográfico, neatline, aspecto quadrado com 5% de margem e eixos em graus geográficos."""
-    ax.set_title(title, fontsize=MAP_RENDER_CONFIG["title_fontsize"], fontweight="bold", pad=15)
+    ax.set_title(
+        title, fontsize=MAP_RENDER_CONFIG["title_fontsize"], fontweight="bold", pad=15
+    )
 
     minx, miny, maxx, maxy = bounds_utm
     dx = (maxx - minx) * 0.05
@@ -225,7 +244,9 @@ def formatar_eixos(ax: plt.Axes, bounds_utm: Tuple[float, float, float, float], 
     ax.set_aspect("equal", adjustable="box")
 
     formatar_eixos_geograficos(ax, (xlim[0], ylim[0], xlim[1], ylim[1]))
-    adicionar_neatline(ax, linewidth=NEATLINE_CONFIG["linewidth"], color=NEATLINE_CONFIG["color"])
+    adicionar_neatline(
+        ax, linewidth=NEATLINE_CONFIG["linewidth"], color=NEATLINE_CONFIG["color"]
+    )
 
 
 def salvar_figura(fig: plt.Figure, output_base_path: Path) -> str:
@@ -237,7 +258,9 @@ def salvar_figura(fig: plt.Figure, output_base_path: Path) -> str:
 
     # Exportar PNG (300 DPI)
     png_path = base_no_ext.with_suffix(".png")
-    fig.savefig(png_path, dpi=MAP_RENDER_CONFIG["dpi"], bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        png_path, dpi=MAP_RENDER_CONFIG["dpi"], bbox_inches="tight", facecolor="white"
+    )
 
     # Exportar PDF (Vetorial)
     pdf_path = base_no_ext.with_suffix(".pdf")
@@ -248,7 +271,9 @@ def salvar_figura(fig: plt.Figure, output_base_path: Path) -> str:
     fig.savefig(svg_path, bbox_inches="tight", facecolor="white")
 
     plt.close(fig)
-    logger.info(f"[image_exporter] Artefato cartográfico exportado em PNG/PDF/SVG: {png_path}")
+    logger.info(
+        f"[image_exporter] Artefato cartográfico exportado em PNG/PDF/SVG: {png_path}"
+    )
     return str(png_path)
 
 
@@ -268,7 +293,9 @@ def export_vector_gdf_to_image(
     Renderiza um GeoDataFrame seguindo o fluxo de funções cartográficas modulares.
     """
     fig, ax = configurar_figura()
-    bounds = plotar_vetores(ax, fig, gdf, column=column, cmap=cmap, cbar_label=cbar_label, bg_gdf=bg_gdf)
+    bounds = plotar_vetores(
+        ax, fig, gdf, column=column, cmap=cmap, cbar_label=cbar_label, bg_gdf=bg_gdf
+    )
 
     adicionar_escala(ax)
     adicionar_rosa_dos_ventos(ax)
@@ -339,22 +366,27 @@ def export_all_pipeline_stage_maps(
 
     params_note = None
     if pipeline_params:
-        params_note = "Parâmetros da Simulação: " + " | ".join(
+        params_note = "Parâmetros da Simulação: " + " \n ".join(
             f"{k}: {v}" for k, v in pipeline_params.items()
         )
 
-    spec_idx = (pipeline_params.get("spectral_index") if pipeline_params else None) or "NDVI"
+    spec_idx = (
+        pipeline_params.get("spectral_index") if pipeline_params else None
+    ) or "NDVI"
     spec_idx = str(spec_idx).upper()
 
-    # 0. Etapa 1: Cobertura Vegetal Bruta do Índice de Referência (Cena Completa)
+    # 0. Etapa 1: Cobertura Vegetal do Índice de Referência Normalizado (Cena Completa)
     ref_raster_str = pipeline_params.get("raster_tif_path") if pipeline_params else None
     ref_raster_path = Path(ref_raster_str) if ref_raster_str else None
     if not ref_raster_path or not ref_raster_path.exists():
-        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
-        candidates = list((base_dir / "02_Raster_NDVI" / municipio_slug).glob("*.tif"))
+        indices_dir = get_output_dir("01_Indices_Vegetacao") / municipio_slug
+        candidates = list(indices_dir.glob(f"*_{spec_idx}_NORMALIZADO.tif"))
+        if not candidates:
+            candidates = list(indices_dir.glob("*_NORMALIZADO.tif")) or list(
+                indices_dir.glob("*.tif")
+            )
         if candidates:
-            norm_cands = [c for c in candidates if "NORMALIZADO" in c.name.upper()]
-            ref_raster_path = norm_cands[0] if norm_cands else candidates[0]
+            ref_raster_path = candidates[0]
 
     if ref_raster_path and ref_raster_path.exists():
         out_png = img_dir / f"{municipio_slug}_etapa1_{spec_idx.lower()}.png"
@@ -368,23 +400,32 @@ def export_all_pipeline_stage_maps(
             spectral_index=spec_idx,
         )
 
+    idx_l = spec_idx.lower()
+
     # 1. Etapa 2: Pixels Vagos
     pixels_vagos_gpkg = (
-        get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
+        get_output_dir("01_Pixels_Vagos")
+        / f"pixels_vagos_{municipio_slug}_{idx_l}.gpkg"
     )
+    if not pixels_vagos_gpkg.exists():
+        pixels_vagos_gpkg = (
+            get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
+        )
     if pixels_vagos_gpkg.exists():
         gdf = gpd.read_file(pixels_vagos_gpkg)
-        out_png = img_dir / f"{municipio_slug}_etapa2_pixels_vagos.png"
-        rendered_images["etapa2_pixels_vagos"] = export_vector_gdf_to_image(
+        out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_pixels_vagos.png"
+        res_map = export_vector_gdf_to_image(
             gdf,
             out_png,
-            f"Etapa 2: Pixels Vagos Consolidados — {municipio_slug.upper()}",
+            f"Etapa 2: Pixels Vagos Consolidados ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
         )
+        rendered_images[f"etapa2_{idx_l}_pixels_vagos"] = res_map
+        rendered_images["etapa2_pixels_vagos"] = res_map
 
     # 2. Etapa 2: GeoTIFF de Índice de Vegetação Mascarado (NDVI, SAVI, OSAVI, MSAVI)
     veg_tif = (
-        get_output_dir("01_Pixels_Vagos") / f"{spec_idx.lower()}_mascarado_{municipio_slug}.tif"
+        get_output_dir("01_Pixels_Vagos") / f"{idx_l}_mascarado_{municipio_slug}.tif"
     )
     if not veg_tif.exists():
         veg_tif = (
@@ -392,87 +433,119 @@ def export_all_pipeline_stage_maps(
         )
 
     if veg_tif.exists():
-        out_png = img_dir / f"{municipio_slug}_etapa2_{spec_idx.lower()}_mascarado.png"
-        rendered_images[f"etapa2_{spec_idx.lower()}_mascarado"] = export_raster_to_image(
+        out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_mascarado.png"
+        res_map = export_raster_to_image(
             veg_tif,
             out_png,
             f"Etapa 2: Cobertura Vegetal {spec_idx} Mascarada — {municipio_slug.upper()}",
-            cmap=COLOR_PALETTES.get(spec_idx.lower(), COLOR_PALETTES["ndvi"]),
+            cmap=COLOR_PALETTES.get(idx_l, COLOR_PALETTES["ndvi"]),
             cbar_label=f"Índice {spec_idx}",
             municipio_slug=municipio_slug,
             spectral_index=spec_idx,
         )
+        rendered_images[f"etapa2_{idx_l}_mascarado"] = res_map
 
     # 3. Etapa 2 Extra: Mapa de Calor de Prioridade Térmica (PI)
     priority_tif = (
         get_output_dir("01_Pixels_Vagos")
-        / f"mapa_prioridade_arborizacao_{municipio_slug}.tif"
+        / f"mapa_prioridade_arborizacao_{municipio_slug}_{idx_l}.tif"
     )
+    if not priority_tif.exists():
+        priority_tif = (
+            get_output_dir("01_Pixels_Vagos")
+            / f"mapa_prioridade_arborizacao_{municipio_slug}.tif"
+        )
     if priority_tif.exists():
-        out_png = img_dir / f"{municipio_slug}_prioridade_termica.png"
-        rendered_images["prioridade_termica"] = export_raster_to_image(
+        out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_prioridade_termica.png"
+        res_map = export_raster_to_image(
             priority_tif,
             out_png,
-            f"Mapa Diagnóstico: Índice de Prioridade de Arborização (PI) — {municipio_slug.upper()}",
+            f"Mapa Diagnóstico: Índice de Prioridade de Arborização ({spec_idx}) — {municipio_slug.upper()}",
             cmap=COLOR_PALETTES["priority"],
             vmin=0.0,
             vmax=1.0,
             cbar_label="Prioridade (PI 0.0 a 1.0)",
             municipio_slug=municipio_slug,
         )
+        rendered_images[f"etapa2_{idx_l}_prioridade_termica"] = res_map
+        rendered_images["prioridade_termica"] = res_map
 
     # 4. Etapa 3: Métrica Espacial (ME_p)
     me_gpkg = (
         get_output_dir("02_Metrica_Espacial")
-        / f"metrica_espacial_{municipio_slug}.gpkg"
+        / f"metrica_espacial_{municipio_slug}_{idx_l}.gpkg"
     )
+    if not me_gpkg.exists():
+        me_gpkg = (
+            get_output_dir("02_Metrica_Espacial")
+            / f"metrica_espacial_{municipio_slug}.gpkg"
+        )
     if me_gpkg.exists():
         gdf = gpd.read_file(me_gpkg)
-        out_png = img_dir / f"{municipio_slug}_etapa3_metrica_espacial.png"
-        rendered_images["etapa3_metrica_espacial"] = export_vector_gdf_to_image(
+        out_png = img_dir / f"{municipio_slug}_etapa3_{idx_l}_metrica_espacial.png"
+        res_map = export_vector_gdf_to_image(
             gdf,
             out_png,
-            f"Etapa 3: Métrica Espacial de Aptidão (ME_p) — {municipio_slug.upper()}",
+            f"Etapa 3: Métrica Espacial de Aptidão (ME_p / {spec_idx}) — {municipio_slug.upper()}",
             column="me_p",
             cmap=COLOR_PALETTES["spatial_metric"],
             cbar_label="Métrica Espacial ME_p (0 a 100)",
             municipio_slug=municipio_slug,
         )
+        rendered_images[f"etapa3_{idx_l}_metrica_espacial"] = res_map
+        rendered_images["etapa3_metrica_espacial"] = res_map
 
     # 5. Etapa 4: Matriz de Decisão
     matriz_gpkg = (
-        get_output_dir("03_Matriz_Decisao") / f"matriz_decisao_{municipio_slug}.gpkg"
+        get_output_dir("03_Matriz_Decisao")
+        / f"matriz_decisao_{municipio_slug}_{idx_l}.gpkg"
     )
+    if not matriz_gpkg.exists():
+        matriz_gpkg = (
+            get_output_dir("03_Matriz_Decisao")
+            / f"matriz_decisao_{municipio_slug}.gpkg"
+        )
     if matriz_gpkg.exists():
-        gdf = gpd.read_file(matriz_gpkg)
-        out_png = img_dir / f"{municipio_slug}_etapa4_matriz_decisao.png"
-        rendered_images["etapa4_matriz_decisao"] = export_vector_gdf_to_image(
+        gdf = gpd.read_file(matriz_gpkg, layer="centroides_avaliados")
+        out_png = img_dir / f"{municipio_slug}_etapa4_{idx_l}_matriz_decisao.png"
+        res_map = export_vector_gdf_to_image(
             gdf,
             out_png,
-            f"Etapa 4: Matriz de Decisão e Restrições Físicas — {municipio_slug.upper()}",
+            f"Etapa 4: Matriz de Decisão e Restrições Físicas ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
         )
+        rendered_images[f"etapa4_{idx_l}_matriz_decisao"] = res_map
+        rendered_images["etapa4_matriz_decisao"] = res_map
 
     # 6. Etapa 5: Seleção de Espécies (inclui observação dos parâmetros na parte inferior)
     especies_gpkg = (
         get_output_dir("04_Selecao_Especies")
-        / f"especies_selecionadas_{municipio_slug}.gpkg"
+        / f"especies_selecionadas_{municipio_slug}_{idx_l}.gpkg"
     )
+    if not especies_gpkg.exists():
+        especies_gpkg = (
+            get_output_dir("04_Selecao_Especies")
+            / f"especies_selecionadas_{municipio_slug}.gpkg"
+        )
     if especies_gpkg.exists():
         gdf = gpd.read_file(especies_gpkg)
-        out_png = img_dir / f"{municipio_slug}_etapa5_especies_selecionadas.png"
-        rendered_images["etapa5_especies_selecionadas"] = export_vector_gdf_to_image(
+        out_png = img_dir / f"{municipio_slug}_etapa5_{idx_l}_especies_selecionadas.png"
+        res_map = export_vector_gdf_to_image(
             gdf,
             out_png,
-            f"Etapa 5: Espécies Arbóreas Nativas Recomendadas — {municipio_slug.upper()}",
+            f"Etapa 5: Espécies Arbóreas Nativas Recomendadas ({spec_idx}) — {municipio_slug.upper()}",
             column="nome_popular" if "nome_popular" in gdf.columns else None,
             cmap=COLOR_PALETTES["species_qualitative"],
             note=params_note,
             municipio_slug=municipio_slug,
         )
+        rendered_images[f"etapa5_{idx_l}_especies_selecionadas"] = res_map
+        rendered_images["etapa5_especies_selecionadas"] = res_map
 
     # 7. Novos Artefatos: Painéis Comparativos Multi-Área com Escala Global Compartilhada (Etapas 2 a 5)
-    comp_maps = export_all_comparative_stage_maps(export_enabled=export_enabled)
+    comp_maps = export_all_comparative_stage_maps(
+        export_enabled=export_enabled, spectral_index=spec_idx
+    )
     rendered_images.update(comp_maps)
 
     return rendered_images
@@ -483,35 +556,38 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, Any]] = {
     "etapa2_pixels_vagos": {
         "title": "Painel Comparativo: Pixels Vagos Consolidados (Etapa 2) — ES",
         "subfolder": "01_Pixels_Vagos",
-        "file_pattern": "pixels_vagos_{slug}.gpkg",
+        "file_pattern": "pixels_vagos_{slug}_{idx}.gpkg",
+        "fallback_pattern": "pixels_vagos_{slug}.gpkg",
         "type": "vector",
         "column": None,
         "cmap": "viridis",
         "shared_colorbar": False,
         "cbar_label": None,
-        "output_filename": "comparativo_etapa2_pixels_vagos.png",
+        "output_filename": "comparativo_etapa2_{idx}_pixels_vagos.png",
         "mode": "global",
     },
     "etapa2_ndvi_mascarado": {
-        "title": "Painel Comparativo: Cobertura Vegetal NDVI Mascarada (Etapa 2) — ES",
+        "title": "Painel Comparativo: Cobertura Vegetal Mascarada (Etapa 2) — ES",
         "subfolder": "01_Pixels_Vagos",
-        "file_pattern": "ndvi_mascarado_{slug}.tif",
+        "file_pattern": "{idx}_mascarado_{slug}.tif",
+        "fallback_pattern": "ndvi_mascarado_{slug}.tif",
         "type": "raster",
         "cmap": COLOR_PALETTES["ndvi"],
         "shared_colorbar": True,
-        "cbar_label": "Índice NDVI Mascarado",
-        "output_filename": "comparativo_etapa2_ndvi_mascarado.png",
+        "cbar_label": "Índice de Vegetação Mascarado",
+        "output_filename": "comparativo_etapa2_{idx}_mascarado.png",
         "mode": "global",
     },
     "prioridade_termica": {
         "title": "Painel Comparativo: Índice de Prioridade de Arborização (PI) — ES",
         "subfolder": "01_Pixels_Vagos",
-        "file_pattern": "mapa_prioridade_arborizacao_{slug}.tif",
+        "file_pattern": "mapa_prioridade_arborizacao_{slug}_{idx}.tif",
+        "fallback_pattern": "mapa_prioridade_arborizacao_{slug}.tif",
         "type": "raster",
         "cmap": COLOR_PALETTES["priority"],
         "shared_colorbar": True,
         "cbar_label": "Prioridade (PI: 0.0 a 1.0)",
-        "output_filename": "comparativo_prioridade_termica.png",
+        "output_filename": "comparativo_etapa2_{idx}_prioridade_termica.png",
         "mode": "fixed",
         "vmin": 0.0,
         "vmax": 1.0,
@@ -519,38 +595,41 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, Any]] = {
     "etapa3_metrica_espacial": {
         "title": "Painel Comparativo: Métrica Espacial de Aptidão ME_p (Etapa 3) — ES",
         "subfolder": "02_Metrica_Espacial",
-        "file_pattern": "metrica_espacial_{slug}.gpkg",
+        "file_pattern": "metrica_espacial_{slug}_{idx}.gpkg",
+        "fallback_pattern": "metrica_espacial_{slug}.gpkg",
         "type": "vector",
         "column": "me_p",
         "cmap": COLOR_PALETTES["spatial_metric"],
         "shared_colorbar": True,
         "cbar_label": "Métrica Espacial ME_p (0 a 100)",
-        "output_filename": "comparativo_etapa3_metrica_espacial.png",
+        "output_filename": "comparativo_etapa3_{idx}_metrica_espacial.png",
         "mode": "global",
     },
     "etapa4_matriz_decisao": {
         "title": "Painel Comparativo: Matriz de Decisão e Aptidão Física (Etapa 4) — ES",
         "subfolder": "03_Matriz_Decisao",
-        "file_pattern": "matriz_decisao_{slug}.gpkg",
+        "file_pattern": "matriz_decisao_{slug}_{idx}.gpkg",
+        "fallback_pattern": "matriz_decisao_{slug}.gpkg",
         "type": "vector",
         "layer": "centroides_avaliados",
         "column": "me_p",
         "cmap": "RdYlGn",
         "shared_colorbar": True,
         "cbar_label": "Aptidão Pós-Matriz (ME_p: 0 Inapto, >0 Apto)",
-        "output_filename": "comparativo_etapa4_matriz_decisao.png",
+        "output_filename": "comparativo_etapa4_{idx}_matriz_decisao.png",
         "mode": "global",
     },
     "etapa5_especies_selecionadas": {
         "title": "Painel Comparativo: Espécies Arbóreas Nativas Recomendadas (Etapa 5) — ES",
         "subfolder": "04_Selecao_Especies",
-        "file_pattern": "especies_selecionadas_{slug}.gpkg",
+        "file_pattern": "especies_selecionadas_{slug}_{idx}.gpkg",
+        "fallback_pattern": "especies_selecionadas_{slug}.gpkg",
         "type": "vector",
         "column": "especie_ideal",
         "cmap": COLOR_PALETTES["species_qualitative"],
         "shared_colorbar": False,
         "cbar_label": "Espécies Recomendadas",
-        "output_filename": "comparativo_etapa5_especies_selecionadas.png",
+        "output_filename": "comparativo_etapa5_{idx}_especies_selecionadas.png",
         "mode": "global",
     },
 }
@@ -582,6 +661,7 @@ def export_comparative_multiarea_map(
     dpi: int = 300,
     decimals: int = 2,
     format_pt_br: bool = True,
+    spectral_index: Optional[str] = "NDVI",
 ) -> Optional[str]:
     """
     Gera dinamicamente um artefato cartográfico comparativo multi-área para qualquer etapa do pipeline,
@@ -626,12 +706,26 @@ def export_comparative_multiarea_map(
         vmax=scale_vmax,
     )
 
+    idx_l = spectral_index.lower() if spectral_index else "ndvi"
+
     found_any = False
     for slug, title in municipio_titles.items():
-        filename = cfg["file_pattern"].format(slug=slug)
-        file_path = stage_dir / filename
+        file_path = None
+        candidate_with_idx = stage_dir / cfg["file_pattern"].format(
+            slug=slug, idx=idx_l
+        )
+        if candidate_with_idx.exists():
+            file_path = candidate_with_idx
+        else:
+            fb_pattern = cfg.get(
+                "fallback_pattern",
+                cfg["file_pattern"].replace("_{idx}", "").replace("{idx}_", ""),
+            )
+            candidate_fb = stage_dir / fb_pattern.format(slug=slug)
+            if candidate_fb.exists():
+                file_path = candidate_fb
 
-        if file_path.exists():
+        if file_path and file_path.exists():
             try:
                 if cfg["type"] == "raster":
                     collection.add_map(
@@ -662,12 +756,18 @@ def export_comparative_multiarea_map(
                         )
                         found_any = True
             except Exception as e:
-                logger.warning(f"[image_exporter] Falha ao carregar '{file_path}' para painel comparativo: {e}")
+                logger.warning(
+                    f"[image_exporter] Falha ao carregar '{file_path}' para painel comparativo: {e}"
+                )
 
     if not found_any:
         return None
 
-    out_base = target_dir / cfg["output_filename"]
+    out_filename = cfg["output_filename"]
+    if "{idx}" in out_filename:
+        out_filename = out_filename.format(idx=idx_l)
+    out_base = target_dir / out_filename
+
     num_maps = len(collection.maps)
     ncols = 2 if num_maps > 1 else 1
 
@@ -685,7 +785,9 @@ def export_comparative_multiarea_map(
         output_path=out_base,
     )
 
-    logger.info(f"[image_exporter] Painel comparativo A4 dinâmico gerado com sucesso: {out_base}")
+    logger.info(
+        f"[image_exporter] Painel comparativo A4 dinâmico gerado com sucesso: {out_base}"
+    )
     return str(out_base)
 
 
@@ -694,6 +796,7 @@ def export_all_comparative_stage_maps(
     export_enabled: bool = True,
     output_dir: Optional[Path] = None,
     dpi: int = 300,
+    spectral_index: Optional[str] = "NDVI",
 ) -> Dict[str, str]:
     """
     Varre e exporta dinamicamente todos os painéis comparativos multi-área disponíveis (Etapas 2 a 5).
@@ -710,6 +813,7 @@ def export_all_comparative_stage_maps(
             export_enabled=export_enabled,
             output_dir=output_dir,
             dpi=dpi,
+            spectral_index=spectral_index,
         )
         if res:
             results[f"comparativo_{stage}"] = res
@@ -723,6 +827,7 @@ def export_comparative_multiarea_metric_map(
     mode: str = "global",
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
+    spectral_index: Optional[str] = "NDVI",
 ) -> Optional[str]:
     """Alias retrocompatível para export_comparative_multiarea_map(stage_key='etapa3_metrica_espacial')."""
     return export_comparative_multiarea_map(
@@ -732,6 +837,5 @@ def export_comparative_multiarea_metric_map(
         mode=mode,
         vmin=vmin,
         vmax=vmax,
+        spectral_index=spectral_index,
     )
-
-

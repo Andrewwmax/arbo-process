@@ -8,7 +8,7 @@ e gerando os centroides geográficos de cova.
 
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 import numpy as np
 import geopandas as gpd
 import rasterio
@@ -24,8 +24,89 @@ from src.config import (
     get_output_dir,
 )
 from src.logs.the_logger import get_app_logger
+from src.indices.base import get_registered_index, IndexResult
+from src.indices.normalization import NormalizationMethod, normalize_index_array
+from src.indices.exporter import export_index_geotiff
 
 logger = get_app_logger()
+
+
+def preprocess_and_normalize_spectral_raster(
+    input_tif_path: Union[str, Path],
+    output_dir: Union[str, Path],
+    municipio_slug: str,
+    spectral_index: str = "NDVI",
+    red_band: int = 3,
+    nir_band: int = 4,
+    normalization_method: str = "minmax",
+    overwrite: bool = True,
+) -> Path:
+    """
+    Pré-processa a imagem multiespectral bruta de satélite (4 bandas):
+    1. Lê as bandas Vermelha (Red) e Infravermelha Próxima (NIR).
+    2. Calcula o índice espectral selecionado (NDVI, SAVI, OSAVI, MSAVI).
+    3. Aplica normalização padronizada [0.0, 1.0].
+    4. Salva o resultado em arquivo GeoTIFF monobanda normalizado em output_dir.
+    5. Retorna o Path do arquivo GeoTIFF gerado.
+    
+    Se o arquivo de entrada já for monobanda (1 banda pré-calculada), valida e retorna o caminho.
+    """
+    input_path = Path(input_tif_path)
+    if not input_path.exists():
+        raise FileNotFoundError(f"Imagem raster de entrada não encontrada: {input_path}")
+
+    idx_name = spectral_index.upper()
+    dest_dir = Path(output_dir) / municipio_slug
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    output_tif = dest_dir / f"{input_path.stem}_{idx_name}_NORMALIZADO.tif"
+
+    if output_tif.exists() and not overwrite:
+        logger.info(f"[Pré-processamento] Reutilizando raster já existente: {output_tif}")
+        return output_tif
+
+    with rasterio.open(input_path) as src:
+        # Se for imagem multiespectral com pelo menos as bandas Red e NIR
+        if src.count >= max(red_band, nir_band):
+            logger.info(
+                f"[Pré-processamento] Calculando índice {idx_name} a partir do raster bruto "
+                f"(Bandas {red_band} e {nir_band}): {input_path.name}"
+            )
+            red = src.read(red_band)
+            nir = src.read(nir_band)
+            profile = src.profile.copy()
+
+            # Máscara de NoData
+            nodata_val = src.nodata
+            if nodata_val is not None and not np.isnan(nodata_val):
+                nodata_mask = (red == nodata_val) | (nir == nodata_val) | ((red == 0) & (nir == 0))
+            else:
+                nodata_mask = (red == 0) & (nir == 0)
+
+            red = np.where(nodata_mask, np.nan, red.astype(np.float64))
+            nir = np.where(nodata_mask, np.nan, nir.astype(np.float64))
+
+            idx = get_registered_index(idx_name)
+            raw = idx.compute(nir=nir, red=red)
+            norm = normalize_index_array(
+                raw,
+                method=NormalizationMethod(normalization_method),
+                bounds=idx.theoretical_bounds(),
+            )
+            res = IndexResult(
+                name=idx.name,
+                full_name=idx.full_name,
+                raw_array=raw,
+                normalized_array=norm,
+                nodata_mask=np.isnan(norm),
+            )
+            saved_path = export_index_geotiff(res, profile, output_tif, export_normalized=True)
+            logger.info(f"[Pré-processamento Concluído] Raster normalizado salvo em: {saved_path}")
+            return Path(saved_path)
+        else:
+            logger.info(f"[Pré-processamento] Arquivo monobanda detectado ({input_path.name}). Utilizando diretamente.")
+            return input_path
+
 
 
 def extract_sidewalk_width(geometry: Polygon) -> float:
@@ -128,8 +209,6 @@ def extract_vacant_centroids_from_raster_data(
     logger.info(f"Centroides de pixels vagos extraídos: {len(filtered_gdf)} pontos candidatos.")
     return filtered_gdf
 
-
-from src.indices.base import get_registered_index
 
 
 def process_ndvi_tif_file(
@@ -332,11 +411,15 @@ def save_candidate_centroids_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
     output_dir: str = None,
+    spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 2/3.
     """
-    output_path = get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
+    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
+    target_dir = Path(output_dir) if output_dir else get_output_dir("01_Pixels_Vagos")
+    output_path = target_dir / f"pixels_vagos_{municipio_slug}{idx_suffix}.gpkg"
     gdf.to_file(output_path, driver="GPKG", layer="centroides_vagos")
     logger.info(f"Artefato físico salvo: {output_path}")
     return str(output_path)
+

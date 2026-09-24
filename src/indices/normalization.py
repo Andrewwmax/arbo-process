@@ -81,8 +81,9 @@ def normalize_minmax(
 
 def normalize_index_array(
     array: np.ndarray,
-    method: NormalizationMethod | str = NormalizationMethod.THEORETICAL,
+    method: NormalizationMethod | str = NormalizationMethod.MINMAX,
     bounds: tuple[float, float] = (-1.0, 1.0),
+    percentiles: tuple[float, float] | None = (1.0, 99.0),
 ) -> np.ndarray:
     """Função de alto nível para normalização de arrays de índices."""
     if isinstance(method, str):
@@ -91,6 +92,7 @@ def normalize_index_array(
     if method == NormalizationMethod.THEORETICAL:
         return normalize_theoretical(array, bounds=bounds, clip=True)
     elif method == NormalizationMethod.MINMAX:
-        return normalize_minmax(array, clip=True)
+        return normalize_minmax(array, percentiles=percentiles, clip=True)
     else:
         raise ValueError(f"Método de normalização não suportado: {method}")
+

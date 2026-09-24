@@ -16,7 +16,10 @@ import geopandas as gpd
 from pathlib import Path
 from typing import Dict, Optional, List
 
-from utils import find_first_file, find_matching_file
+try:
+    from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
+except ImportError:
+    from utils import find_first_file, find_matching_file, find_base_multispectral_raster
 from src.config import (
     validate_weights,
     DEFAULT_CRS,
@@ -47,6 +50,7 @@ from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
     save_candidate_centroids_artifact,
     export_masked_ndvi_tif,
+    preprocess_and_normalize_spectral_raster,
 )
 from src.preprocessing.spatial_clustering import (
     cluster_vacant_centroids,
@@ -92,16 +96,21 @@ def resolve_municipality_data_paths(
     dir_name = "sao_mateus" if municipio_slug == "saomateus" else municipio_slug
 
     vetor_dir = base_dir / "01_Vetor_Infraestrutura" / dir_name
-    raster_dir = base_dir / "02_Raster_NDVI" / dir_name
+    tcc_ndvi_dir = base_dir / "04_Projetos_QGIS" / "tcc_ndvi"
+    legacy_raster_dir = base_dir / "02_Raster_NDVI" / dir_name
     especies_dir = base_dir / "03_Atributos_Ecologicos" / dir_name
 
-    # 1. Raster de vegetação / índice espectral (CLI > ENV > busca automática)
+    # 1. Raster multiespectral bruto de satélite (CLI > ENV > busca automática em 04_Projetos_QGIS/tcc_ndvi)
     if custom_vegetation_raster_path and Path(custom_vegetation_raster_path).exists():
         raster_tif = Path(custom_vegetation_raster_path)
     elif CUSTOM_VEGETATION_RASTER_PATH and Path(CUSTOM_VEGETATION_RASTER_PATH).exists():
         raster_tif = Path(CUSTOM_VEGETATION_RASTER_PATH)
     else:
-        raster_tif = find_first_file(raster_dir, "*.tif")
+        # Busca automaticamente a cena multiespectral de 4 bandas mais recente (sem sufixo derivado)
+        raster_tif = find_base_multispectral_raster(tcc_ndvi_dir, municipio_slug)
+        if not raster_tif:
+            # Fallback de segurança para arquivo estático legado caso a pasta tcc_ndvi não esteja acessível
+            raster_tif = find_first_file(legacy_raster_dir, "*.tif")
     
     # 2. Vetor de calçadas (CLI > ENV > busca automática)
     if custom_sidewalk_vector_path and Path(custom_sidewalk_vector_path).exists():
@@ -198,13 +207,33 @@ def run_pipeline(
         logger.error(f"Nenhuma tabela de espécies (.csv) encontrada para {municipio_slug}")
         sys.exit(1)
 
-    logger.info(f"Raster de vegetação ({spec_idx}) selecionado: {paths['raster_tif']}")
+    logger.info(f"Raster base de entrada ({spec_idx}) selecionado: {paths['raster_tif']}")
     logger.info(f"Vetor de calçadas selecionado: {paths['calcada_gpkg']}")
     logger.info(f"Tabela de espécies selecionada: {paths['species_csv']}")
 
     # Carregamento da tabela de espécies
     df_species = pd.read_csv(paths["species_csv"])
     logger.info(f"Base de silvicultura carregada: {len(df_species)} espécies nativas registradas.")
+
+    # -------------------------------------------------------------------------
+    # Etapa 1: Pré-processamento e Normalização do Índice Espectral de Referência
+    # -------------------------------------------------------------------------
+    raw_raster_path = paths["raster_tif"]
+    indices_output_dir = get_output_dir("01_Indices_Vegetacao")
+    logger.info(
+        f"Etapa 1: Pré-processando raster multiespectral para índice {spec_idx} "
+        f"e normalizando [0.0, 1.0] a partir de: {raw_raster_path.name if raw_raster_path else 'None'}..."
+    )
+    normalized_raster_path = preprocess_and_normalize_spectral_raster(
+        input_tif_path=raw_raster_path,
+        output_dir=indices_output_dir,
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
+        overwrite=True,
+    )
+    # Atualiza paths["raster_tif"] para que todas as etapas seguintes utilizem o raster normalizado gerado
+    paths["raster_tif"] = normalized_raster_path
+    logger.info(f"Etapa 1: Raster normalizado ({spec_idx}) pronto para o workflow: {paths['raster_tif']}")
 
     # -------------------------------------------------------------------------
     # Etapa 2: Processamento do Raster de Vegetação e Extração dos Centroides Vagos
@@ -234,7 +263,7 @@ def run_pipeline(
     vagos_clustered = cluster_vacant_centroids(vagos_gdf, eps=dbscan_radius, min_samples=1)
     vagos_gdf = consolidate_cluster_representatives(vagos_clustered, min_distance=dbscan_radius)
 
-    art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug)
+    art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 2 Concluída] Artefato físico de centroides consolidados: {art_vagos}")
 
     output_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"{spec_idx.lower()}_mascarado_{municipio_slug}.tif")
@@ -257,13 +286,13 @@ def run_pipeline(
     logger.info(f"[Etapa 2 Concluída] Artefato físico raster GeoTIFF mascarado: {output_tif_path}")
 
     # Geração do Mapa Diagnóstico de Prioridade Arbórea e Déficit Vegetal (output local complementar)
-    priority_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}.tif")
+    priority_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}_{spec_idx.lower()}.tif")
     generate_priority_heatmap_raster(
         tif_path=str(paths["raster_tif"]),
         output_tif_path=priority_tif_path,
         window_size=focal_window,
     )
-    priority_gpkg_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}.gpkg")
+    priority_gpkg_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}_{spec_idx.lower()}.gpkg")
     export_priority_heatmap_vector(vagos_gdf, priority_tif_path, priority_gpkg_path)
 
     # -------------------------------------------------------------------------
@@ -303,7 +332,7 @@ def run_pipeline(
         for _, row in vagos_gdf.iterrows()
     ]
 
-    art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug)
+    art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 3 Concluída] Artefato físico: {art_metric}")
 
     # -------------------------------------------------------------------------
@@ -327,7 +356,7 @@ def run_pipeline(
         buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
 
     evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
-    art_matriz = save_decision_matrix_artifact(evaluated_gdf, buffers_dict, municipio_slug)
+    art_matriz = save_decision_matrix_artifact(evaluated_gdf, buffers_dict, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 4 Concluída] Artefato físico: {art_matriz}")
 
     # -------------------------------------------------------------------------
@@ -335,7 +364,7 @@ def run_pipeline(
     # -------------------------------------------------------------------------
     logger.info("Etapa 5: Selecionando a Espécie Ideal nativa regional para cada cova viável...")
     final_gdf = select_best_species_for_centroids(evaluated_gdf, df_species)
-    art_especies = save_species_selection_artifact(final_gdf, municipio_slug)
+    art_especies = save_species_selection_artifact(final_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 5 Concluída] Artefatos finais: {art_especies}")
 
 

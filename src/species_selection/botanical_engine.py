@@ -129,14 +129,16 @@ def save_species_selection_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
     output_dir: str = None,
+    spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva os artefatos físicos GeoPackage (.gpkg) e CSV (.csv) para a Etapa 5.
     """
-    output_dir_path = get_output_dir("04_Selecao_Especies")
+    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
+    output_dir_path = Path(output_dir) if output_dir else get_output_dir("04_Selecao_Especies")
     
-    gpkg_path = output_dir_path / f"especies_selecionadas_{municipio_slug}.gpkg"
-    csv_path = output_dir_path / f"especies_selecionadas_{municipio_slug}.csv"
+    gpkg_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.gpkg"
+    csv_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.csv"
     
     gdf.to_file(gpkg_path, driver="GPKG", layer="covas_especies_recomendadas")
     
@@ -145,3 +147,4 @@ def save_species_selection_artifact(
     
     logger.info(f"Artefatos finais de Seleção de Espécies salvos: {gpkg_path} e {csv_path}")
     return str(gpkg_path)
+

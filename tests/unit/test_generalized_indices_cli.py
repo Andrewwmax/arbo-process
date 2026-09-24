@@ -243,3 +243,41 @@ def test_export_all_pipeline_stage_maps_includes_etapa1():
 
         assert "etapa1_savi" in rendered
         assert Path(rendered["etapa1_savi"]).exists()
+
+
+def test_artifact_and_map_filenames_contain_spectral_index():
+    from src.preprocessing.candidate_mask import save_candidate_centroids_artifact
+    from src.metrics.spatial_metric import save_spatial_metric_artifact
+    from src.decision_matrix.buffers_exclusion import save_decision_matrix_artifact
+    from src.species_selection.botanical_engine import save_species_selection_artifact
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        gdf = gpd.GeoDataFrame(
+            {"me_p": [100.0], "nome_popular": ["Ipê"], "largura_calcada_m": [2.5]},
+            geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
+            crs="EPSG:31984",
+        )
+
+        # Test candidate centroids filename
+        art_vagos = save_candidate_centroids_artifact(gdf, "saomateus", output_dir=str(tmp_path), spectral_index="SAVI")
+        assert "pixels_vagos_saomateus_savi.gpkg" in art_vagos
+        assert Path(art_vagos).exists()
+
+        # Test spatial metric filename
+        art_metric = save_spatial_metric_artifact(gdf, "saomateus", output_dir=str(tmp_path), spectral_index="SAVI")
+        assert "metrica_espacial_saomateus_savi.gpkg" in art_metric
+        assert Path(art_metric).exists()
+
+        # Test decision matrix filename
+        art_matriz = save_decision_matrix_artifact(gdf, {}, "saomateus", output_dir=str(tmp_path), spectral_index="SAVI")
+        assert "matriz_decisao_saomateus_savi.gpkg" in art_matriz
+        assert Path(art_matriz).exists()
+
+        # Test species selection filename
+        art_especies = save_species_selection_artifact(gdf, "saomateus", output_dir=str(tmp_path), spectral_index="SAVI")
+        assert "especies_selecionadas_saomateus_savi.gpkg" in art_especies
+        assert Path(art_especies).exists()
+        assert (tmp_path / "especies_selecionadas_saomateus_savi.csv").exists()
+
