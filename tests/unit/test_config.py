@@ -42,3 +42,32 @@ def test_buffer_radii():
 
 def test_default_crs():
     assert DEFAULT_CRS == "EPSG:31984"
+
+
+def test_run_output_context_isolation(tmp_path):
+    from src.config import (
+        OUTPUT_DIR,
+        get_output_dir,
+        set_run_output_context,
+        get_current_run_output_dir,
+    )
+
+    # 1. Sem contexto ativo: usa OUTPUT_DIR padrão
+    set_run_output_context(None)
+    assert get_current_run_output_dir() is None
+    default_dir = get_output_dir("01_Pixels_Vagos")
+    assert default_dir == OUTPUT_DIR / "01_Pixels_Vagos"
+
+    # 2. Com contexto ativo (ex: datetime_location): usa pasta isolada
+    custom_run = tmp_path / "20261002_190000_colatina_saosilvano"
+    set_run_output_context(custom_run)
+    assert get_current_run_output_dir() == custom_run
+
+    isolated_dir = get_output_dir("01_Pixels_Vagos")
+    assert isolated_dir == custom_run / "01_Pixels_Vagos"
+    assert isolated_dir.exists()
+
+    # 3. Reseta contexto
+    set_run_output_context(None)
+    assert get_current_run_output_dir() is None
+    assert get_output_dir("01_Pixels_Vagos") == OUTPUT_DIR / "01_Pixels_Vagos"

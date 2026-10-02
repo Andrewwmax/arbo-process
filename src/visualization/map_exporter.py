@@ -13,7 +13,7 @@ import numpy as np
 import rasterio
 from rasterio.plot import show
 
-from src.config import get_output_dir, EXPORT_MAP_IMAGES
+from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR
 from src.indices.base import get_registered_index
 from src.logs.the_logger import get_app_logger
 from src.visualization.map_styles import (
@@ -687,8 +687,9 @@ def export_comparative_multiarea_map(
         return None
 
     cfg = STAGE_COMPARATIVE_CONFIGS[resolved_key]
-    target_dir = output_dir or get_image_output_dir()
-    stage_dir = get_output_dir(cfg["subfolder"])
+    target_dir = output_dir or (OUTPUT_DIR / "05_Imagens_Artefatos")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    stage_dir = OUTPUT_DIR / cfg["subfolder"]
 
     municipio_specs = [
         {"slug": "saomateus_litoraneo", "aliases": ["saomateus_litoraneo", "saomateus", "sao_mateus"], "title": "Bairro Litorâneo — São Mateus"},
@@ -717,6 +718,29 @@ def export_comparative_multiarea_map(
         title = spec["title"]
         file_path = None
         for cand_slug in spec["aliases"]:
+            # 1. Busca prioritária nas pastas de execução recente (datetime_location)
+            matching_runs = sorted(OUTPUT_DIR.glob(f"*_{cand_slug}"), reverse=True)
+            for r_dir in matching_runs:
+                if not r_dir.is_dir():
+                    continue
+                cand_sub = r_dir / cfg["subfolder"]
+                cand_file = cand_sub / cfg["file_pattern"].format(slug=cand_slug, idx=idx_l)
+                if cand_file.exists():
+                    file_path = cand_file
+                    break
+                fb_pattern = cfg.get(
+                    "fallback_pattern",
+                    cfg["file_pattern"].replace("_{idx}", "").replace("{idx}_", ""),
+                )
+                cand_fb = cand_sub / fb_pattern.format(slug=cand_slug)
+                if cand_fb.exists():
+                    file_path = cand_fb
+                    break
+
+            if file_path and file_path.exists():
+                break
+
+            # 2. Busca na pasta de saída base (OUTPUT_DIR / subfolder)
             candidate_with_idx = stage_dir / cfg["file_pattern"].format(
                 slug=cand_slug, idx=idx_l
             )

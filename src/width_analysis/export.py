@@ -17,6 +17,8 @@ def export_points(measurements: List[WidthMeasurement], crs: str = DEFAULT_CRS) 
     """
     Converte as medições em um GeoDataFrame de Pontos contendo os atributos de largura e distância.
     """
+    if not measurements:
+        return gpd.GeoDataFrame(columns=["id", "distancia_m", "largura_m", "x", "y", "geometry"], geometry="geometry", crs=crs)
     data = []
     for idx, m in enumerate(measurements, start=1):
         data.append({
@@ -34,6 +36,8 @@ def export_cross_sections(measurements: List[WidthMeasurement], crs: str = DEFAU
     """
     Converte as medições em um GeoDataFrame de Linhas (LineString) representando as seções transversais.
     """
+    if not measurements:
+        return gpd.GeoDataFrame(columns=["id", "distancia_m", "largura_m", "geometry"], geometry="geometry", crs=crs)
     data = []
     for idx, m in enumerate(measurements, start=1):
         data.append({

@@ -7,7 +7,7 @@ com fallbacks documentalmente tipados.
 
 import os
 from pathlib import Path
-from typing import TypeVar, Type, List, Dict
+from typing import TypeVar, Type, List, Dict, Optional
 
 try:
     from dotenv import load_dotenv
@@ -121,21 +121,59 @@ CUSTOM_SIDEWALK_VECTOR_PATH: str = get_env("ARBO_CUSTOM_SIDEWALK_VECTOR_PATH", "
 CUSTOM_SPECIES_CSV_PATH: str = get_env("ARBO_CUSTOM_SPECIES_CSV_PATH", "", str)
 
 # ------------------------------------------------------------------------------
-# 6. PALAVRAS-CHAVE PARA DESCOBERTA DE ARQUIVOS VETORIAIS
+# 6. CONFIGURAÇÃO DE BUSCA DE ARQUIVOS POR ITEM / SUBPASTA
 # ------------------------------------------------------------------------------
-KEYWORDS_CALCADA: List[str] = _parse_list(get_env("ARBO_KEYWORDS_CALCADA", "calcada,calçada", str))
-KEYWORDS_POSTE: List[str] = _parse_list(get_env("ARBO_KEYWORDS_POSTE", "poste,postes", str))
+KEYWORDS_CALCADA: List[str] = _parse_list(
+    get_env(
+        "ARBO_KEYWORDS_CALCADA",
+        "calcada/calcada_real.gpkg,calcada/*calcada*.gpkg,calcada/*.gpkg,calcada,calçada",
+        str,
+    )
+)
+KEYWORDS_POSTE: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_POSTE", "postes/postes_real.gpkg,postes/*.gpkg,poste,postes", str)
+)
 KEYWORDS_TENSAO_BT: List[str] = _parse_list(
-    get_env("ARBO_KEYWORDS_TENSAO_BT", "baixa,secundaria,tensao baixa,tensão baixa", str)
+    get_env(
+        "ARBO_KEYWORDS_TENSAO_BT",
+        "fiacao/baixa_tensao.gpkg,fiacao/*baixa*.gpkg,baixa,secundaria,tensao baixa,tensão baixa",
+        str,
+    )
 )
 KEYWORDS_TENSAO_MT: List[str] = _parse_list(
-    get_env("ARBO_KEYWORDS_TENSAO_MT", "media,média,primaria,tensao media,tensão média", str)
+    get_env(
+        "ARBO_KEYWORDS_TENSAO_MT",
+        "fiacao/media_tensao.gpkg,fiacao/*media*.gpkg,media,média,primaria,tensao media,tensão média",
+        str,
+    )
 )
-KEYWORDS_ESGOTO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_ESGOTO", "esgoto", str))
-KEYWORDS_AGUA: List[str] = _parse_list(get_env("ARBO_KEYWORDS_AGUA", "agua,água", str))
-KEYWORDS_BUEIRO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_BUEIRO", "bueiro,drenagem", str))
-KEYWORDS_BAIRRO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_BAIRRO", "bairro,aoi", str))
-EXCLUDE_KEYWORDS: List[str] = _parse_list(get_env("ARBO_EXCLUDE_KEYWORDS", "_new, - new", str))
+KEYWORDS_ESGOTO: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_ESGOTO", "esgoto/esgoto_real.gpkg,esgoto/*.gpkg,esgoto", str)
+)
+KEYWORDS_AGUA: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_AGUA", "agua/agua_real.gpkg,agua/*.gpkg,agua,água", str)
+)
+KEYWORDS_BUEIRO: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_BUEIRO", "bueiro/bueiro_real.gpkg,bueiro/*.gpkg,bueiro,drenagem", str)
+)
+KEYWORDS_BAIRRO: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_BAIRRO", "bairro/bairro_real.gpkg,bairro/*.gpkg,aoi/*.gpkg,bairro,aoi", str)
+)
+KEYWORDS_ESPECIES: List[str] = _parse_list(
+    get_env(
+        "ARBO_KEYWORDS_ESPECIES",
+        "especies/especies_real.csv,especies/*.csv,colatina_especies.csv,especies,especie",
+        str,
+    )
+)
+KEYWORDS_RASTER: List[str] = _parse_list(
+    get_env(
+        "ARBO_KEYWORDS_RASTER",
+        "indice/NDVI/*.tif,indice/SAVI/*.tif,indice/OSAVI/*.tif,indice/MSAVI/*.tif,indice/*/*.tif,NDVI/*.tif,SAVI/*.tif,OSAVI/*.tif,MSAVI/*.tif,raster/*.tif,*.tif",
+        str,
+    )
+)
+EXCLUDE_KEYWORDS: List[str] = _parse_list(get_env("ARBO_EXCLUDE_KEYWORDS", "_new, - new,.aux.xml", str))
 
 # ------------------------------------------------------------------------------
 # 7. SUBDIRETÓRIOS DE SAÍDA MAPEADOS
@@ -215,9 +253,28 @@ SCORE_BONUS_GROWTH: int = get_env("ARBO_SCORE_BONUS_GROWTH", 1, int)
 EXPORT_MAP_IMAGES: bool = get_env("ARBO_EXPORT_MAP_IMAGES", True, bool)
 
 
-def get_output_dir(subfolder: str) -> Path:
-    """Retorna o caminho absoluto do diretório de artefatos de saída."""
-    target = OUTPUT_DIR / subfolder
+_CURRENT_RUN_OUTPUT_DIR: Optional[Path] = None
+
+
+def set_run_output_context(run_output_dir: Optional[Path]) -> None:
+    """Define ou reseta o diretório de saída para a execução atual (datetime + local)."""
+    global _CURRENT_RUN_OUTPUT_DIR
+    _CURRENT_RUN_OUTPUT_DIR = Path(run_output_dir) if run_output_dir else None
+
+
+def get_current_run_output_dir() -> Optional[Path]:
+    """Retorna o diretório de execução atual ativo, se configurado."""
+    return _CURRENT_RUN_OUTPUT_DIR
+
+
+def get_output_dir(subfolder: Optional[str] = None) -> Path:
+    """
+    Retorna o caminho absoluto do diretório de artefatos de saída.
+    Se um contexto de execução estiver ativo (ex: datetime_local), grava dentro dele.
+    Caso contrário, grava na raiz base de OUTPUT_DIR (mantido para comparativos).
+    """
+    base = _CURRENT_RUN_OUTPUT_DIR if _CURRENT_RUN_OUTPUT_DIR is not None else OUTPUT_DIR
+    target = base / subfolder if subfolder else base
     target.mkdir(parents=True, exist_ok=True)
     return target
 

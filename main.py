@@ -13,6 +13,7 @@ import argparse
 import pandas as pd
 import geopandas as gpd
 
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional, List
 
@@ -26,6 +27,8 @@ from src.config import (
     DATA_DIR,
     OUTPUT_DIR,
     get_output_dir,
+    set_run_output_context,
+    get_current_run_output_dir,
     AVAILABLE_LOCATIONS,
     DEFAULT_LOCATION,
     LOCATION_ALIASES,
@@ -38,6 +41,8 @@ from src.config import (
     KEYWORDS_AGUA,
     KEYWORDS_BUEIRO,
     KEYWORDS_BAIRRO,
+    KEYWORDS_ESPECIES,
+    KEYWORDS_RASTER,
     DEFAULT_SPECTRAL_INDEX,
     AVAILABLE_SPECTRAL_INDICES,
     CUSTOM_VEGETATION_RASTER_PATH,
@@ -133,7 +138,7 @@ def resolve_municipality_data_paths(
     elif CUSTOM_VEGETATION_RASTER_PATH and Path(CUSTOM_VEGETATION_RASTER_PATH).exists():
         raster_tif = Path(CUSTOM_VEGETATION_RASTER_PATH)
     else:
-        raster_tif = find_base_multispectral_raster(location_dir, location_slug)
+        raster_tif = find_base_multispectral_raster(location_dir, location_slug, KEYWORDS_RASTER)
 
     # 2. Vetor de calçadas (CLI > ENV > busca na pasta do local)
     if custom_sidewalk_vector_path and Path(custom_sidewalk_vector_path).exists():
@@ -159,7 +164,7 @@ def resolve_municipality_data_paths(
         species_csv = Path(CUSTOM_SPECIES_CSV_PATH)
     else:
         species_csv = (
-            find_matching_file(location_dir, ["especies", "especie"], extension="*.csv")
+            find_matching_file(location_dir, KEYWORDS_ESPECIES, extension="*.csv")
             or find_first_file(location_dir, "*.csv")
         )
 
@@ -177,6 +182,11 @@ def resolve_municipality_data_paths(
         "bairro_gpkg": bairro_gpkg,
         "species_csv": species_csv if species_csv and species_csv.exists() else None,
     }
+
+    # Logging detalhado de rastreamento com logger.trace() para cada item resolvido
+    for item_key, item_val in paths.items():
+        logger.trace(f"[resolve_data_paths] {item_key}: {item_val}")
+
     return paths
 
 resolve_location_data_paths = resolve_municipality_data_paths
@@ -223,8 +233,80 @@ def run_pipeline(
     municipio_slug = str(paths["location_slug"])
     resolved_slug = municipio_slug
 
+    # -------------------------------------------------------------------------
+    # Criação do Diretório Isolado de Execução: datetime + location_slug
+    # -------------------------------------------------------------------------
+    run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_output_dir = OUTPUT_DIR / f"{run_timestamp}_{municipio_slug}"
+    run_output_dir.mkdir(parents=True, exist_ok=True)
+    set_run_output_context(run_output_dir)
+
+    # -------------------------------------------------------------------------
+    # Registro dos Parâmetros e Comando CLI da Execução em Arquivo TXT
+    # -------------------------------------------------------------------------
+    params_txt_content = (
+        f"================================================================================\n"
+        f"PARÂMETROS DE EXECUÇÃO — PIPELINE ARBO-PROCESS\n"
+        f"================================================================================\n"
+        f"Data e Hora: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+        f"Local / Estudo de Caso: {municipio_slug}\n"
+        f"Diretório da Execução: {run_output_dir}\n"
+        f"Diretório Base Configurado (ARBO_OUTPUT_DIR): {OUTPUT_DIR}\n\n"
+        f"--------------------------------------------------------------------------------\n"
+        f"1. PARÂMETROS UTILIZADOS NESTA EXECUÇÃO:\n"
+        f"--------------------------------------------------------------------------------\n"
+        f"--local: {municipio_slug}\n"
+        f"--spectral-index: {spec_idx}\n"
+        f"--max-index-threshold: {effective_max_index}\n"
+        f"--min-sidewalk-width: {min_sidewalk_width}\n"
+        f"--sample-distance: {sample_distance}\n"
+        f"--dbscan-radius: {dbscan_radius}\n"
+        f"--focal-window: {focal_window}\n"
+        f"--weight-sidewalk: {weight_sidewalk}\n"
+        f"--weight-post: {weight_post}\n"
+        f"--weight-powerline: {weight_powerline}\n"
+        f"--buffer-poste: {buffer_poste}\n"
+        f"--buffer-fiacao: {buffer_fiacao}\n"
+        f"--buffer-tubulacao: {buffer_tubulacao}\n"
+        f"--buffer-bueiro: {buffer_bueiro}\n"
+        f"--no-export: {not export_maps}\n"
+        f"--export-comparatives: {export_comparatives}\n"
+        f"--custom-vegetation-raster-path: {custom_vegetation_raster_path or 'None'}\n"
+        f"--custom-sidewalk-vector-path: {custom_sidewalk_vector_path or 'None'}\n"
+        f"--custom-species-csv-path: {custom_species_csv_path or 'None'}\n\n"
+        f"--------------------------------------------------------------------------------\n"
+        f"2. COMANDO EQUIVALENTE DE EXECUÇÃO (CLI):\n"
+        f"--------------------------------------------------------------------------------\n"
+        f"python main.py \\\n"
+        f"  --local {municipio_slug} \\\n"
+        f"  --spectral-index {spec_idx} \\\n"
+        f"  --max-index-threshold {effective_max_index} \\\n"
+        f"  --min-sidewalk-width {min_sidewalk_width} \\\n"
+        f"  --sample-distance {sample_distance} \\\n"
+        f"  --dbscan-radius {dbscan_radius} \\\n"
+        f"  --focal-window {focal_window} \\\n"
+        f"  --weight-sidewalk {weight_sidewalk} \\\n"
+        f"  --weight-post {weight_post} \\\n"
+        f"  --weight-powerline {weight_powerline} \\\n"
+        f"  --buffer-poste {buffer_poste} \\\n"
+        f"  --buffer-fiacao {buffer_fiacao} \\\n"
+        f"  --buffer-tubulacao {buffer_tubulacao} \\\n"
+        f"  --buffer-bueiro {buffer_bueiro}"
+        f"{' --no-export' if not export_maps else ''}"
+        f"{' --export-comparatives' if export_comparatives else ''}\n\n"
+        f"--------------------------------------------------------------------------------\n"
+        f"3. INSUMOS RESOLVIDOS PARA ESTA EXECUÇÃO:\n"
+        f"--------------------------------------------------------------------------------\n"
+        + "\n".join(f"{k}: {v}" for k, v in paths.items())
+        + f"\n================================================================================\n"
+    )
+    (run_output_dir / "parametros_execucao.txt").write_text(params_txt_content, encoding="utf-8")
+    (run_output_dir / "run_parameters.txt").write_text(params_txt_content, encoding="utf-8")
+    logger.info(f"Parâmetros da execução e comando CLI salvos em: {run_output_dir / 'parametros_execucao.txt'}")
+
     logger.info(f"Diretório base de dados: {DATA_DIR}")
     logger.info(f"Diretório específico do local: {paths['location_dir']}")
+    logger.info(f"Diretório de saída da execução: {run_output_dir}")
     
     # Validação dos arquivos essenciais
     if not paths["raster_tif"]:
@@ -427,6 +509,7 @@ def run_pipeline(
         f"=== PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
         f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
     )
+    set_run_output_context(None)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea (ENV + CLI Overrides)")

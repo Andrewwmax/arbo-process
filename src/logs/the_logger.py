@@ -106,7 +106,7 @@ class LoggerManager:
             )
             file_handler.suffix = "%Y-%m-%d.log"
 
-        file_handler.setLevel(logging.INFO)
+        file_handler.setLevel(self.level)
         file_handler.setFormatter(formatter)
         self.logger.addHandler(file_handler)
 
@@ -159,9 +159,11 @@ class LoggerManager:
 
 
 def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.log") -> logging.Logger:
+    env_level_str = os.getenv("ARBO_LOG_LEVEL", "TRACE").strip().upper()
+    resolved_level = LoggerManager.LOG_LEVELS.get(env_level_str, LoggerManager.TRACE)
     logger = LoggerManager(
         name=name,
-        level=LoggerManager.INFO,
+        level=resolved_level,
         log_file=log_file,
         rotation_type="size",  # ou "time"
         console=True,
