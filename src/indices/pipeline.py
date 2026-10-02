@@ -113,10 +113,11 @@ class VegetationIndicesPipeline:
         output_comparatives_dir: Path | str,
         output_rasters_dir: Path | str | None = None,
         export_rasters: bool = True,
-    ) -> tuple[Path, list[IndexAreaStats]]:
+        export_comparatives: bool = False,
+    ) -> tuple[Path | None, list[IndexAreaStats]]:
         """
         Processa um arquivo de imagem individual gerando todos os índices,
-        rasters GeoTIFF e o painel comparativo com gráfico de área.
+        rasters GeoTIFF e opcionalmente o painel comparativo com gráfico de área.
         """
         tif_path = Path(tif_path)
         output_comparatives_dir = Path(output_comparatives_dir)
@@ -186,22 +187,24 @@ class VegetationIndicesPipeline:
                 tif_name = f"{tif_path.stem}_{idx.name}_NORMALIZADO.tif"
                 export_index_geotiff(res, profile, out_r_dir / tif_name, export_normalized=True)
 
-        # Renderização do Painel Comparativo Integrado
-        city_slug = city_name.lower().replace(" ", "_")
-        plot_filename = f"comparativo_indices_{city_slug}_{date_str.replace('-', '')}.png"
-        comp_path = output_comparatives_dir / plot_filename
+        comp_path = None
+        if export_comparatives:
+            # Renderização do Painel Comparativo Integrado
+            city_slug = city_name.lower().replace(" ", "_")
+            plot_filename = f"comparativo_indices_{city_slug}_{date_str.replace('-', '')}.png"
+            comp_path = output_comparatives_dir / plot_filename
 
-        render_comparative_figure(
-            results=results,
-            stats=all_stats,
-            city_name=city_name,
-            date_str=date_str,
-            output_path=comp_path,
-            dpi=self.dpi,
-            export_pdf=True,
-        )
+            render_comparative_figure(
+                results=results,
+                stats=all_stats,
+                city_name=city_name,
+                date_str=date_str,
+                output_path=comp_path,
+                dpi=self.dpi,
+                export_pdf=True,
+            )
+            logger.info(f"Painel comparativo gerado com sucesso: {comp_path.name}")
 
-        logger.info(f"Painel comparativo gerado com sucesso: {comp_path.name}")
         return comp_path, all_stats
 
     def process_directory(
@@ -210,6 +213,7 @@ class VegetationIndicesPipeline:
         output_comparatives_dir: Path | str,
         output_rasters_dir: Path | str | None = None,
         export_rasters: bool = True,
+        export_comparatives: bool = False,
     ) -> pd.DataFrame:
         """
         Varre e processa todos os arquivos multitemporais da pasta,
@@ -230,6 +234,7 @@ class VegetationIndicesPipeline:
                 output_comparatives_dir=output_comparatives_dir,
                 output_rasters_dir=output_rasters_dir,
                 export_rasters=export_rasters,
+                export_comparatives=export_comparatives,
             )
             for s in stats_list:
                 df_s = s.to_dataframe()

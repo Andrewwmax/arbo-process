@@ -14,6 +14,7 @@ from shapely.geometry import box
 import pyproj
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
+from src.config import DATA_DIR, SUBDIR_CONTEXTO_REGIONAL, DEFAULT_CRS
 from src.visualization.map_styles import (
     MAP_RENDER_CONFIG,
     NEATLINE_CONFIG,
@@ -159,13 +160,8 @@ def adicionar_rosa_dos_ventos(
 
 
 def resolve_dados_e_bases_dir() -> Path:
-    """Resolve dinamicamente o caminho absoluto para o diretório 03_Dados_e_Bases."""
-    curr = Path(__file__).resolve()
-    for parent in [curr] + list(curr.parents):
-        cand = parent / "03_Dados_e_Bases"
-        if cand.exists() and cand.is_dir():
-            return cand
-    return Path(__file__).resolve().parents[4] / "03_Dados_e_Bases"
+    """Retorna o caminho configurado para o diretório de dados (DATA_DIR)."""
+    return DATA_DIR
 
 
 def adicionar_minimapa_contexto(
@@ -182,14 +178,21 @@ def adicionar_minimapa_contexto(
     if base_dir is None:
         base_dir = resolve_dados_e_bases_dir()
 
-    es_path = base_dir / "07_Divisa_Estado" / "espirito_santo.gpkg"
-    municipio_path = (
-        base_dir / "06_Limites_Municipios" / f"{municipio_slug}_limites_municipio.gpkg"
-    )
+    ctx_dir = base_dir / SUBDIR_CONTEXTO_REGIONAL
+    es_path = ctx_dir / "espirito_santo.gpkg"
+    if not es_path.exists():
+        es_path = base_dir / "07_Divisa_Estado" / "espirito_santo.gpkg"
+
+    mun_prefix = municipio_slug.split("_")[0]
+    municipio_path = ctx_dir / f"{mun_prefix}_limites_municipio.gpkg"
+    if not municipio_path.exists():
+        municipio_path = ctx_dir / f"{municipio_slug}_limites_municipio.gpkg"
+    if not municipio_path.exists():
+        municipio_path = base_dir / "06_Limites_Municipios" / f"{mun_prefix}_limites_municipio.gpkg"
 
     if not es_path.exists() or not municipio_path.exists():
         logger.warning(
-            f"[carto_elements] Minimapa omitido (arquivos do estado/município não encontrados: {es_path})"
+            f"[carto_elements] Minimapa omitido (arquivos do estado/município não encontrados: {es_path} | {municipio_path})"
         )
         return
 

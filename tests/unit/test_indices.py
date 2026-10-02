@@ -150,13 +150,26 @@ def test_pipeline_execution_synthetic_raster():
             dpi=72,  # Rápido para testes
         )
 
+        # 1. Com export_comparatives=False (padrão), não deve gerar comparativos
+        comp_path_none, _ = pipeline.process_file(
+            tif_path=tif_input,
+            output_comparatives_dir=out_comp,
+            output_rasters_dir=out_rast,
+            export_rasters=False,
+            export_comparatives=False,
+        )
+        assert comp_path_none is None
+
+        # 2. Com export_comparatives=True, gera a figura comparativa
         comp_path, stats_list = pipeline.process_file(
             tif_path=tif_input,
             output_comparatives_dir=out_comp,
             output_rasters_dir=out_rast,
             export_rasters=True,
+            export_comparatives=True,
         )
 
+        assert comp_path is not None
         assert comp_path.exists()
         assert comp_path.with_suffix(".pdf").exists()
         assert len(stats_list) == 4  # NDVI, SAVI, OSAVI, MSAVI

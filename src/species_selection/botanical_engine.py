@@ -11,8 +11,16 @@ from pathlib import Path
 import pandas as pd
 import geopandas as gpd
 
-
-from src.config import get_output_dir
+from src.config import (
+    get_output_dir,
+    MIN_SIDEWALK_WIDTH,
+    MAX_TREE_HEIGHT_UNDER_WIRING,
+    VALID_ROOT_TYPES,
+    EXCLUDED_TOXICITY,
+    EXCLUDED_FOLIAGE_NEAR_DRAIN,
+    SCORE_BONUS_FAUNA,
+    SCORE_BONUS_GROWTH,
+)
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -24,21 +32,20 @@ def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any
     """
     filtered = df_species.copy()
     
-    if site_params.get("largura_calcada_m", 0.0) < 1.5:
+    if site_params.get("largura_calcada_m", 0.0) < MIN_SIDEWALK_WIDTH:
         return pd.DataFrame(columns=df_species.columns)
         
     if site_params.get("fiacao_presente", False):
-        filtered = filtered[filtered["dimensoes_altura_maxima_comum_m"] <= 5.0]
+        filtered = filtered[filtered["dimensoes_altura_maxima_comum_m"] <= MAX_TREE_HEIGHT_UNDER_WIRING]
         
     if site_params.get("tubulacao_proxima", False):
-        valid_roots = ["Pivotante", "Profunda"]
-        filtered = filtered[filtered["infraestrutura_tipo_de_raiz"].isin(valid_roots)]
+        filtered = filtered[filtered["infraestrutura_tipo_de_raiz"].isin(VALID_ROOT_TYPES)]
         
     if "seguranca_alergenicidade_toxicidade" in filtered.columns:
-        filtered = filtered[filtered["seguranca_alergenicidade_toxicidade"] != "Alta"]
+        filtered = filtered[filtered["seguranca_alergenicidade_toxicidade"] != EXCLUDED_TOXICITY]
         
     if site_params.get("bueiro_proximo", False):
-        filtered = filtered[filtered["morfologia_tipo_de_folhagem"] != "Caducifolia"]
+        filtered = filtered[filtered["morfologia_tipo_de_folhagem"] != EXCLUDED_FOLIAGE_NEAR_DRAIN]
         
     return filtered
 
@@ -46,8 +53,8 @@ def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any
 def rank_species(df_species: pd.DataFrame) -> pd.DataFrame:
     """
     Ranquear a lista de espécies aptas utilizando critérios ecológicos e de manejo:
-    1. Atratividade para avifauna (contém Passaros / Morcegos) -> +2 pontos
-    2. Ritmo de crescimento (Medio ou Rapido) -> +1 ponto
+    1. Atratividade para avifauna (contém Passaros / Mamiferos) -> +SCORE_BONUS_FAUNA pontos
+    2. Ritmo de crescimento (Medio ou Rapido) -> +SCORE_BONUS_GROWTH ponto
     """
     if df_species.empty:
         return df_species
@@ -61,9 +68,9 @@ def rank_species(df_species: pd.DataFrame) -> pd.DataFrame:
         ritmo = str(row.get("manejo_urbano_ritmo_de_crescimento", ""))
         
         if "Passaros" in fauna or "Mamiferos" in fauna:
-            score += 2
+            score += SCORE_BONUS_FAUNA
         if "Rapido" in ritmo or "Medio" in ritmo:
-            score += 1
+            score += SCORE_BONUS_GROWTH
             
         scores.append(score)
         

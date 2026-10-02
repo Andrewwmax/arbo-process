@@ -351,6 +351,7 @@ def export_all_pipeline_stage_maps(
     municipio_slug: str,
     export_enabled: bool = True,
     pipeline_params: Optional[Dict[str, Any]] = None,
+    export_comparatives: bool = False,
 ) -> Dict[str, str]:
     """
     Varre os artefatos gerados em 02_Outputs_Produtos/ e exporta os mapas em PNG (300 DPI), PDF e SVG.
@@ -543,10 +544,12 @@ def export_all_pipeline_stage_maps(
         rendered_images["etapa5_especies_selecionadas"] = res_map
 
     # 7. Novos Artefatos: Painéis Comparativos Multi-Área com Escala Global Compartilhada (Etapas 2 a 5)
-    comp_maps = export_all_comparative_stage_maps(
-        export_enabled=export_enabled, spectral_index=spec_idx
-    )
-    rendered_images.update(comp_maps)
+    # Executado apenas quando explicitamente solicitado (--export-comparatives ou ARBO_EXPORT_COMPARATIVES=true)
+    if export_comparatives and export_enabled:
+        comp_maps = export_all_comparative_stage_maps(
+            export_enabled=export_enabled, spectral_index=spec_idx
+        )
+        rendered_images.update(comp_maps)
 
     return rendered_images
 
@@ -687,12 +690,12 @@ def export_comparative_multiarea_map(
     target_dir = output_dir or get_image_output_dir()
     stage_dir = get_output_dir(cfg["subfolder"])
 
-    municipio_titles = {
-        "saomateus": "Bairro Litorâneo — São Mateus",
-        "colatina": "Bairro São Silvano — Colatina",
-        "linhares": "Bairro Shell — Linhares",
-        "vitoria": "Ilha do Frade — Vitória",
-    }
+    municipio_specs = [
+        {"slug": "saomateus_litoraneo", "aliases": ["saomateus_litoraneo", "saomateus", "sao_mateus"], "title": "Bairro Litorâneo — São Mateus"},
+        {"slug": "colatina_saosilvano", "aliases": ["colatina_saosilvano", "colatina"], "title": "Bairro São Silvano — Colatina"},
+        {"slug": "linhares_shell", "aliases": ["linhares_shell", "linhares"], "title": "Bairro Shell — Linhares"},
+        {"slug": "vitoria_ilhadofrade", "aliases": ["vitoria_ilhadofrade", "vitoria"], "title": "Ilha do Frade — Vitória"},
+    ]
 
     scale_mode = mode or cfg.get("mode", "global")
     scale_vmin = vmin if vmin is not None else cfg.get("vmin")
@@ -709,21 +712,25 @@ def export_comparative_multiarea_map(
     idx_l = spectral_index.lower() if spectral_index else "ndvi"
 
     found_any = False
-    for slug, title in municipio_titles.items():
+    for spec in municipio_specs:
+        slug = spec["slug"]
+        title = spec["title"]
         file_path = None
-        candidate_with_idx = stage_dir / cfg["file_pattern"].format(
-            slug=slug, idx=idx_l
-        )
-        if candidate_with_idx.exists():
-            file_path = candidate_with_idx
-        else:
+        for cand_slug in spec["aliases"]:
+            candidate_with_idx = stage_dir / cfg["file_pattern"].format(
+                slug=cand_slug, idx=idx_l
+            )
+            if candidate_with_idx.exists():
+                file_path = candidate_with_idx
+                break
             fb_pattern = cfg.get(
                 "fallback_pattern",
                 cfg["file_pattern"].replace("_{idx}", "").replace("{idx}_", ""),
             )
-            candidate_fb = stage_dir / fb_pattern.format(slug=slug)
+            candidate_fb = stage_dir / fb_pattern.format(slug=cand_slug)
             if candidate_fb.exists():
                 file_path = candidate_fb
+                break
 
         if file_path and file_path.exists():
             try:

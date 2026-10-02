@@ -7,7 +7,7 @@ com fallbacks documentalmente tipados.
 
 import os
 from pathlib import Path
-from typing import TypeVar, Type
+from typing import TypeVar, Type, List, Dict
 
 try:
     from dotenv import load_dotenv
@@ -34,14 +34,74 @@ def get_env(key: str, default: T, cast_type: Type[T] = str) -> T:
     return cast_type(val)
 
 
-# Sistema de Referência de Coordenadas Padrão (SIRGAS 2000 / UTM zone 24S)
+def _parse_list(val: str) -> List[str]:
+    """Auxiliar para converter strings separadas por vírgula em listas limpas."""
+    return [x.strip() for x in val.split(",") if x.strip()]
+
+
+# ------------------------------------------------------------------------------
+# 1. DIRETÓRIOS BASE ABSOLUTOS
+# ------------------------------------------------------------------------------
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent.parent.parent.parent / "02_Outputs_Produtos"
+
+DATA_DIR: Path = Path(get_env("ARBO_DATA_DIR", str(DEFAULT_DATA_DIR), str))
+OUTPUT_DIR: Path = Path(get_env("ARBO_OUTPUT_DIR", str(DEFAULT_OUTPUT_DIR), str))
+
+# ------------------------------------------------------------------------------
+# 2. LOCAIS DE ESTUDO (CIDADE + BAIRRO)
+# ------------------------------------------------------------------------------
+LOCATIONS_LIST_RAW: str = get_env(
+    "ARBO_LOCATIONS",
+    "colatina_saosilvano,linhares_shell,saomateus_litoraneo,vitoria_ilhadofrade",
+    str,
+)
+AVAILABLE_LOCATIONS: List[str] = _parse_list(LOCATIONS_LIST_RAW)
+DEFAULT_LOCATION: str = get_env("ARBO_DEFAULT_LOCATION", "saomateus_litoraneo", str)
+SUBDIR_CONTEXTO_REGIONAL: str = get_env("ARBO_SUBDIR_CONTEXTO_REGIONAL", "contexto_regional", str)
+
+# Mapeamento de aliases simplificados (ex: colatina -> colatina_saosilvano)
+LOCATION_ALIASES: Dict[str, str] = {
+    "colatina": "colatina_saosilvano",
+    "linhares": "linhares_shell",
+    "saomateus": "saomateus_litoraneo",
+    "sao_mateus": "saomateus_litoraneo",
+    "vitoria": "vitoria_ilhadofrade",
+    "colatina_saosilvano": "colatina_saosilvano",
+    "linhares_shell": "linhares_shell",
+    "saomateus_litoraneo": "saomateus_litoraneo",
+    "vitoria_ilhadofrade": "vitoria_ilhadofrade",
+}
+
+# Prefixo do satélite CBERS-4A por local
+LOCATION_PREFIX_MAP: Dict[str, str] = {
+    "colatina_saosilvano": "COL",
+    "linhares_shell": "LIN",
+    "saomateus_litoraneo": "SM",
+    "vitoria_ilhadofrade": "VIX",
+    "colatina": "COL",
+    "linhares": "LIN",
+    "saomateus": "SM",
+    "sao_mateus": "SM",
+    "vitoria": "VIX",
+}
+
+# ------------------------------------------------------------------------------
+# 3. CONTROLE DE EXPORTAÇÃO DE COMPARATIVOS (DESATIVADO POR PADRÃO)
+# ------------------------------------------------------------------------------
+EXPORT_COMPARATIVES: bool = get_env("ARBO_EXPORT_COMPARATIVES", False, bool)
+
+# ------------------------------------------------------------------------------
+# 4. REFERENCIAL CARTOGRÁFICO E PROJEÇÃO
+# ------------------------------------------------------------------------------
 DEFAULT_CRS: str = get_env("ARBO_DEFAULT_CRS", "EPSG:31984", str)
 
-# Definição e Seleção do Índice Espectral de Vegetação
-AVAILABLE_SPECTRAL_INDICES: list[str] = ["NDVI", "SAVI", "OSAVI", "MSAVI"]
+# ------------------------------------------------------------------------------
+# 5. SELEÇÃO DO ÍNDICE ESPECTRAL E FILTROS RASTER (ETAPA 2)
+# ------------------------------------------------------------------------------
+AVAILABLE_SPECTRAL_INDICES: List[str] = ["NDVI", "SAVI", "OSAVI", "MSAVI"]
 DEFAULT_SPECTRAL_INDEX: str = get_env("ARBO_SPECTRAL_INDEX", "NDVI", str).upper()
 
-# Filtro e Corte Genérico do Limiar do Índice de Vegetação (Ex: NDVI, SAVI, OSAVI, MSAVI)
 MAX_NDVI_THRESHOLD: float = get_env("ARBO_MAX_NDVI", 0.3, float)
 MAX_INDEX_THRESHOLD: float = get_env(
     "ARBO_MAX_INDEX_THRESHOLD",
@@ -50,12 +110,47 @@ MAX_INDEX_THRESHOLD: float = get_env(
 )
 MAX_VEGETATION_INDEX_THRESHOLD: float = MAX_INDEX_THRESHOLD
 
+# Bandas CBERS-4A e Normalização
+DEFAULT_BAND_RED: int = get_env("ARBO_BAND_RED", 3, int)
+DEFAULT_BAND_NIR: int = get_env("ARBO_BAND_NIR", 4, int)
+DEFAULT_NORMALIZATION_METHOD: str = get_env("ARBO_NORMALIZATION_METHOD", "theoretical", str)
+
 # Caminhos Explícitos Customizados Opcionais (Overrides)
 CUSTOM_VEGETATION_RASTER_PATH: str = get_env("ARBO_CUSTOM_VEGETATION_RASTER_PATH", "", str)
 CUSTOM_SIDEWALK_VECTOR_PATH: str = get_env("ARBO_CUSTOM_SIDEWALK_VECTOR_PATH", "", str)
 CUSTOM_SPECIES_CSV_PATH: str = get_env("ARBO_CUSTOM_SPECIES_CSV_PATH", "", str)
 
-# Parâmetros de Geometria e Largura de Calçadas
+# ------------------------------------------------------------------------------
+# 6. PALAVRAS-CHAVE PARA DESCOBERTA DE ARQUIVOS VETORIAIS
+# ------------------------------------------------------------------------------
+KEYWORDS_CALCADA: List[str] = _parse_list(get_env("ARBO_KEYWORDS_CALCADA", "calcada,calçada", str))
+KEYWORDS_POSTE: List[str] = _parse_list(get_env("ARBO_KEYWORDS_POSTE", "poste,postes", str))
+KEYWORDS_TENSAO_BT: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_TENSAO_BT", "baixa,secundaria,tensao baixa,tensão baixa", str)
+)
+KEYWORDS_TENSAO_MT: List[str] = _parse_list(
+    get_env("ARBO_KEYWORDS_TENSAO_MT", "media,média,primaria,tensao media,tensão média", str)
+)
+KEYWORDS_ESGOTO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_ESGOTO", "esgoto", str))
+KEYWORDS_AGUA: List[str] = _parse_list(get_env("ARBO_KEYWORDS_AGUA", "agua,água", str))
+KEYWORDS_BUEIRO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_BUEIRO", "bueiro,drenagem", str))
+KEYWORDS_BAIRRO: List[str] = _parse_list(get_env("ARBO_KEYWORDS_BAIRRO", "bairro,aoi", str))
+EXCLUDE_KEYWORDS: List[str] = _parse_list(get_env("ARBO_EXCLUDE_KEYWORDS", "_new, - new", str))
+
+# ------------------------------------------------------------------------------
+# 7. SUBDIRETÓRIOS DE SAÍDA MAPEADOS
+# ------------------------------------------------------------------------------
+OUTPUT_SUBDIR_INDICES: str = get_env("ARBO_OUTPUT_SUBDIR_INDICES", "01_Indices_Vegetacao", str)
+OUTPUT_SUBDIR_VAGOS: str = get_env("ARBO_OUTPUT_SUBDIR_VAGOS", "01_Pixels_Vagos", str)
+OUTPUT_SUBDIR_METRICA: str = get_env("ARBO_OUTPUT_SUBDIR_METRICA", "02_Metrica_Espacial", str)
+OUTPUT_SUBDIR_MATRIZ: str = get_env("ARBO_OUTPUT_SUBDIR_MATRIZ", "03_Matriz_Decisao", str)
+OUTPUT_SUBDIR_ESPECIES: str = get_env("ARBO_OUTPUT_SUBDIR_ESPECIES", "04_Selecao_Especies", str)
+OUTPUT_SUBDIR_IMAGENS: str = get_env("ARBO_OUTPUT_SUBDIR_IMAGENS", "05_Imagens_Artefatos", str)
+OUTPUT_SUBDIR_COMPARATIVOS: str = get_env("ARBO_OUTPUT_SUBDIR_COMPARATIVOS", "06_Comparativos_Indices", str)
+
+# ------------------------------------------------------------------------------
+# 8. PARÂMETROS DE GEOMETRIA E LARGURA DE CALÇADAS
+# ------------------------------------------------------------------------------
 MIN_SIDEWALK_WIDTH: float = get_env("ARBO_MIN_SIDEWALK_WIDTH", 1.5, float)
 IDEAL_SIDEWALK_WIDTH: float = get_env("ARBO_IDEAL_SIDEWALK_WIDTH", 2.5, float)
 SAMPLE_DISTANCE: float = get_env("ARBO_SAMPLE_DISTANCE", 2.0, float)
@@ -67,12 +162,16 @@ EXTRA_SIMPLIFY_TOLERANCE: float = get_env("ARBO_EXTRA_ANALISES_SIMPLIFY_TOLERANC
 EXTRA_TANGENT_WINDOW: float = get_env("ARBO_EXTRA_ANALISES_TANGENT_WINDOW", 0.25, float)
 EXTRA_MINIMUM_BRANCH_LENGTH: float = get_env("ARBO_EXTRA_ANALISES_MINIMUM_BRANCH_LENGTH", 3.0, float)
 
-# Pesos Globais da Métrica Espacial (ME_p) - A soma deve ser estritamente 1.0
+# ------------------------------------------------------------------------------
+# 9. PESOS GLOBAIS DA MÉTRICA ESPACIAL (ME_p) — SOMA = 1.0
+# ------------------------------------------------------------------------------
 WEIGHT_SIDEWALK_WIDTH: float = get_env("ARBO_WEIGHT_SIDEWALK_WIDTH", 0.40, float)  # w1: Peso L_c
 WEIGHT_POST_DISTANCE: float = get_env("ARBO_WEIGHT_POST_DISTANCE", 0.30, float)    # w2: Peso D_p
 WEIGHT_POWERLINE_DIST: float = get_env("ARBO_WEIGHT_POWERLINE_DIST", 0.30, float)   # w3: Peso D_re
 
-# Limiares Regulamentares em Metros (Normalização 0 a 1)
+# ------------------------------------------------------------------------------
+# 10. LIMIARES REGULAMENTARES EM METROS (NORMALIZAÇÃO 0 A 1)
+# ------------------------------------------------------------------------------
 LIMIAR_MIN_CALCADA: float = get_env("ARBO_LIMIAR_MIN_CALCADA", 1.5, float)
 LIMIAR_IDEAL_CALCADA: float = get_env("ARBO_LIMIAR_IDEAL_CALCADA", 2.5, float)
 
@@ -82,26 +181,43 @@ LIMIAR_IDEAL_POSTE: float = get_env("ARBO_LIMIAR_IDEAL_POSTE", 5.0, float)
 LIMIAR_MIN_FIACAO: float = get_env("ARBO_LIMIAR_MIN_FIACAO", 1.5, float)
 LIMIAR_IDEAL_FIACAO: float = get_env("ARBO_LIMIAR_IDEAL_FIACAO", 3.0, float)
 
-# Raios dos Buffers de Exclusão Rígida em Metros (C_i = 0)
+# ------------------------------------------------------------------------------
+# 11. RAIOS DOS BUFFERS DE EXCLUSÃO RÍGIDA EM METROS (C_i = 0)
+# ------------------------------------------------------------------------------
 BUFFER_POSTE_M: float = get_env("ARBO_BUFFER_POSTE", 1.5, float)
 BUFFER_FIACAO_M: float = get_env("ARBO_BUFFER_FIACAO", 1.5, float)
 BUFFER_TUBULACAO_M: float = get_env("ARBO_BUFFER_TUBULACAO", 1.0, float)
 BUFFER_BUEIRO_M: float = get_env("ARBO_BUFFER_BUEIRO", 5.0, float)
 
-# Parâmetros de Agrupamento Espacial por Densidade (DBSCAN)
+# ------------------------------------------------------------------------------
+# 12. AGRUPAMENTO ESPACIAL POR DENSIDADE (DBSCAN)
+# ------------------------------------------------------------------------------
 DBSCAN_RADIUS_M: float = get_env("ARBO_DBSCAN_RADIUS", 20.0, float)
 
-# Tamanho da Janela Focal para Mapa de Prioridade Arbórea (priority_heatmap)
+# ------------------------------------------------------------------------------
+# 13. JANELA FOCAL PARA MAPA DE PRIORIDADE ARBÓREA (priority_heatmap)
+# ------------------------------------------------------------------------------
 FOCAL_WINDOW_SIZE: int = get_env("ARBO_FOCAL_WINDOW_SIZE", 15, int)
 
-# Controle de Exportação Automática de Imagens PNG de Artefatos Cartográficos
+# ------------------------------------------------------------------------------
+# 14. PARÂMETROS BOTÂNICOS E REGRAS DA MATRIZ DE DECISÃO
+# ------------------------------------------------------------------------------
+MAX_TREE_HEIGHT_UNDER_WIRING: float = get_env("ARBO_MAX_TREE_HEIGHT_UNDER_WIRING", 5.0, float)
+VALID_ROOT_TYPES: List[str] = _parse_list(get_env("ARBO_VALID_ROOT_TYPES", "Pivotante,Profunda", str))
+EXCLUDED_TOXICITY: str = get_env("ARBO_EXCLUDED_TOXICITY", "Alta", str)
+EXCLUDED_FOLIAGE_NEAR_DRAIN: str = get_env("ARBO_EXCLUDED_FOLIAGE_NEAR_DRAIN", "Caducifolia", str)
+SCORE_BONUS_FAUNA: int = get_env("ARBO_SCORE_BONUS_FAUNA", 2, int)
+SCORE_BONUS_GROWTH: int = get_env("ARBO_SCORE_BONUS_GROWTH", 1, int)
+
+# ------------------------------------------------------------------------------
+# 15. CONTROLE DE EXPORTAÇÃO AUTOMÁTICA DE MAPAS PNG
+# ------------------------------------------------------------------------------
 EXPORT_MAP_IMAGES: bool = get_env("ARBO_EXPORT_MAP_IMAGES", True, bool)
 
 
 def get_output_dir(subfolder: str) -> Path:
-    """Retorna o caminho absoluto do diretório de artefatos de saída em 04_Codigo_e_Processamento/02_Outputs_Produtos/."""
-    base_output = Path(__file__).resolve().parent.parent.parent.parent / "02_Outputs_Produtos"
-    target = base_output / subfolder
+    """Retorna o caminho absoluto do diretório de artefatos de saída."""
+    target = OUTPUT_DIR / subfolder
     target.mkdir(parents=True, exist_ok=True)
     return target
 
@@ -118,3 +234,4 @@ def validate_weights(
             f"Erro de configuração: A soma dos pesos deve ser 1.0. Soma atual: {total}"
         )
     return True
+

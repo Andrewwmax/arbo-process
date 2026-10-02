@@ -95,11 +95,10 @@ def test_preprocess_and_normalize_spectral_raster_synthetic():
             assert np.all(valid <= 1.0)
 
 
-def test_resolve_municipality_data_paths_uses_tcc_ndvi_by_default():
-    base_dir = Path("/mnt/01969D9544CEF769/GDRIVE/Momentum/03_Dados_e_Bases")
-    paths = resolve_municipality_data_paths(base_dir, "saomateus")
-    
-    # Deve apontar para o arquivo bruto sem sufixo em 04_Projetos_QGIS/tcc_ndvi
+def test_resolve_municipality_data_paths_uses_location_folder_by_default():
+    from src.config import DATA_DIR
+    paths = resolve_municipality_data_paths(DATA_DIR, "saomateus")
+
     assert paths["raster_tif"] is not None
-    assert "tcc_ndvi" in str(paths["raster_tif"])
+    assert "saomateus_litoraneo" in str(paths["raster_tif"])
     assert paths["raster_tif"].name == "SM_PAN_CBERS_4A_WPM_20260207_195_136_L4.tif"

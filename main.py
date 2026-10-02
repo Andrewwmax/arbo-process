@@ -23,7 +23,21 @@ except ImportError:
 from src.config import (
     validate_weights,
     DEFAULT_CRS,
+    DATA_DIR,
+    OUTPUT_DIR,
     get_output_dir,
+    AVAILABLE_LOCATIONS,
+    DEFAULT_LOCATION,
+    LOCATION_ALIASES,
+    LOCATION_PREFIX_MAP,
+    KEYWORDS_CALCADA,
+    KEYWORDS_POSTE,
+    KEYWORDS_TENSAO_BT,
+    KEYWORDS_TENSAO_MT,
+    KEYWORDS_ESGOTO,
+    KEYWORDS_AGUA,
+    KEYWORDS_BUEIRO,
+    KEYWORDS_BAIRRO,
     DEFAULT_SPECTRAL_INDEX,
     AVAILABLE_SPECTRAL_INDICES,
     CUSTOM_VEGETATION_RASTER_PATH,
@@ -44,6 +58,7 @@ from src.config import (
     BUFFER_TUBULACAO_M,
     BUFFER_BUEIRO_M,
     EXPORT_MAP_IMAGES,
+    EXPORT_COMPARATIVES,
 )
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
@@ -74,72 +89,83 @@ from src.species_selection.botanical_engine import (
     select_best_species_for_centroids,
     save_species_selection_artifact,
 )
-from src.visualization.map_exporter import export_all_pipeline_stage_maps
+from src.visualization.map_exporter import (
+    export_all_pipeline_stage_maps,
+    export_all_comparative_stage_maps,
+)
 from src.width_analysis.main import analyze_polygon_width
 
 logger = get_app_logger()
 
-MUNICIPALITY_SLUGS = ["saomateus", "colatina", "linhares", "vitoria"]
+MUNICIPALITY_SLUGS = AVAILABLE_LOCATIONS
 
 
 def resolve_municipality_data_paths(
-    base_dir: Path,
-    municipio_slug: str,
+    base_dir: Optional[Path] = None,
+    municipio_slug: Optional[str] = None,
     custom_vegetation_raster_path: Optional[str] = None,
     custom_sidewalk_vector_path: Optional[str] = None,
     custom_species_csv_path: Optional[str] = None,
 ) -> Dict[str, Optional[Path]]:
     """
-    Mapeia os caminhos reais dos arquivos de entrada (.tif, .gpkg e .csv) para um determinado município,
-    priorizando overrides explícitos via CLI ou variáveis de ambiente.
+    Mapeia os caminhos reais dos arquivos de entrada (.tif, .gpkg e .csv) para um determinado local
+    (cidade_bairro), buscando estritamente na pasta de primeiro nível sob base_dir / location_slug.
     """
-    dir_name = "sao_mateus" if municipio_slug == "saomateus" else municipio_slug
+    base_dir = Path(base_dir) if base_dir else DATA_DIR
+    slug_raw = (municipio_slug or DEFAULT_LOCATION).strip().lower()
+    location_slug = LOCATION_ALIASES.get(slug_raw, slug_raw)
 
-    vetor_dir = base_dir / "01_Vetor_Infraestrutura" / dir_name
-    tcc_ndvi_dir = base_dir / "04_Projetos_QGIS" / "tcc_ndvi"
-    legacy_raster_dir = base_dir / "02_Raster_NDVI" / dir_name
-    especies_dir = base_dir / "03_Atributos_Ecologicos" / dir_name
+    if (base_dir / location_slug).is_dir():
+        location_dir = base_dir / location_slug
+    elif (base_dir / slug_raw).is_dir():
+        location_dir = base_dir / slug_raw
+    elif base_dir.is_dir() and (custom_vegetation_raster_path or custom_sidewalk_vector_path):
+        location_dir = base_dir
+    else:
+        raise FileNotFoundError(
+            f"Diretório do local de estudo não encontrado: {base_dir / location_slug}. "
+            f"Locais disponíveis: {AVAILABLE_LOCATIONS}"
+        )
 
-    # 1. Raster multiespectral bruto de satélite (CLI > ENV > busca automática em 04_Projetos_QGIS/tcc_ndvi)
+    # 1. Raster multiespectral bruto de satélite (CLI > ENV > busca na pasta do local)
     if custom_vegetation_raster_path and Path(custom_vegetation_raster_path).exists():
         raster_tif = Path(custom_vegetation_raster_path)
     elif CUSTOM_VEGETATION_RASTER_PATH and Path(CUSTOM_VEGETATION_RASTER_PATH).exists():
         raster_tif = Path(CUSTOM_VEGETATION_RASTER_PATH)
     else:
-        # Busca automaticamente a cena multiespectral de 4 bandas mais recente (sem sufixo derivado)
-        raster_tif = find_base_multispectral_raster(tcc_ndvi_dir, municipio_slug)
-        if not raster_tif:
-            # Fallback de segurança para arquivo estático legado caso a pasta tcc_ndvi não esteja acessível
-            raster_tif = find_first_file(legacy_raster_dir, "*.tif")
-    
-    # 2. Vetor de calçadas (CLI > ENV > busca automática)
+        raster_tif = find_base_multispectral_raster(location_dir, location_slug)
+
+    # 2. Vetor de calçadas (CLI > ENV > busca na pasta do local)
     if custom_sidewalk_vector_path and Path(custom_sidewalk_vector_path).exists():
         calcada_gpkg = Path(custom_sidewalk_vector_path)
     elif CUSTOM_SIDEWALK_VECTOR_PATH and Path(CUSTOM_SIDEWALK_VECTOR_PATH).exists():
         calcada_gpkg = Path(CUSTOM_SIDEWALK_VECTOR_PATH)
     else:
-        calcada_gpkg = find_matching_file(vetor_dir, ["calcada", "calçada"])
+        calcada_gpkg = find_matching_file(location_dir, KEYWORDS_CALCADA)
 
-    # 3. Demais vetores de infraestrutura
-    postes_gpkg = find_matching_file(vetor_dir, ["poste", "postes"])
-    tensao_bt_gpkg = find_matching_file(vetor_dir, ["baixa", "secundaria", "tensao baixa", "tensão baixa"])
-    tensao_mt_gpkg = find_matching_file(vetor_dir, ["media", "média", "primaria", "tensao media", "tensão média"])
-    esgoto_gpkg = find_matching_file(vetor_dir, ["esgoto"])
-    agua_gpkg = find_matching_file(vetor_dir, ["agua", "água"])
-    bueiro_gpkg = find_matching_file(vetor_dir, ["bueiro", "drenagem"])
+    # 3. Demais vetores de infraestrutura na pasta do local
+    postes_gpkg = find_matching_file(location_dir, KEYWORDS_POSTE)
+    tensao_bt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_BT)
+    tensao_mt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_MT)
+    esgoto_gpkg = find_matching_file(location_dir, KEYWORDS_ESGOTO)
+    agua_gpkg = find_matching_file(location_dir, KEYWORDS_AGUA)
+    bueiro_gpkg = find_matching_file(location_dir, KEYWORDS_BUEIRO)
+    bairro_gpkg = find_matching_file(location_dir, KEYWORDS_BAIRRO)
 
-    # 4. Tabela de espécies botânicas (CLI > ENV > busca automática)
+    # 4. Tabela de espécies botânicas (CLI > ENV > busca na pasta do local)
     if custom_species_csv_path and Path(custom_species_csv_path).exists():
         species_csv = Path(custom_species_csv_path)
     elif CUSTOM_SPECIES_CSV_PATH and Path(CUSTOM_SPECIES_CSV_PATH).exists():
         species_csv = Path(CUSTOM_SPECIES_CSV_PATH)
     else:
         species_csv = (
-            find_first_file(especies_dir, "*.csv") or
-            (base_dir / "03_Atributos_Ecologicos" / f"{municipio_slug}_especies.csv")
+            find_matching_file(location_dir, ["especies", "especie"], extension="*.csv")
+            or find_first_file(location_dir, "*.csv")
         )
 
     paths = {
+        "location_slug": location_slug,
+        "location_dir": location_dir,
         "raster_tif": raster_tif,
         "calcada_gpkg": calcada_gpkg,
         "postes_gpkg": postes_gpkg,
@@ -148,9 +174,12 @@ def resolve_municipality_data_paths(
         "esgoto_gpkg": esgoto_gpkg,
         "agua_gpkg": agua_gpkg,
         "bueiro_gpkg": bueiro_gpkg,
+        "bairro_gpkg": bairro_gpkg,
         "species_csv": species_csv if species_csv and species_csv.exists() else None,
     }
     return paths
+
+resolve_location_data_paths = resolve_municipality_data_paths
 
 
 def run_pipeline(
@@ -173,6 +202,7 @@ def run_pipeline(
     buffer_tubulacao: float = BUFFER_TUBULACAO_M,
     buffer_bueiro: float = BUFFER_BUEIRO_M,
     export_maps: bool = EXPORT_MAP_IMAGES,
+    export_comparatives: bool = EXPORT_COMPARATIVES,
 ):
     spec_idx = spectral_index.upper()
     effective_max_index = (
@@ -183,28 +213,30 @@ def run_pipeline(
     logger.runtime(f"=== INICIANDO PIPELINE DE SELEÇÃO ARBÓREA ({spec_idx}): {municipio_slug.upper()} ===")
     validate_weights(w1=weight_sidewalk, w2=weight_post, w3=weight_powerline)
 
-    base_dir = Path(__file__).resolve().parent.parent.parent.parent / "03_Dados_e_Bases"
     paths = resolve_municipality_data_paths(
-        base_dir=base_dir,
+        base_dir=DATA_DIR,
         municipio_slug=municipio_slug,
         custom_vegetation_raster_path=custom_vegetation_raster_path,
         custom_sidewalk_vector_path=custom_sidewalk_vector_path,
         custom_species_csv_path=custom_species_csv_path,
     )
+    municipio_slug = str(paths["location_slug"])
+    resolved_slug = municipio_slug
 
-    logger.info(f"Diretório base de dados: {base_dir}")
+    logger.info(f"Diretório base de dados: {DATA_DIR}")
+    logger.info(f"Diretório específico do local: {paths['location_dir']}")
     
     # Validação dos arquivos essenciais
     if not paths["raster_tif"]:
-        logger.error(f"Nenhum arquivo raster GeoTIFF (.tif) encontrado para {municipio_slug}")
+        logger.error(f"Nenhum arquivo raster GeoTIFF (.tif) encontrado em {paths['location_dir']}")
         sys.exit(1)
         
     if not paths["calcada_gpkg"]:
-        logger.error(f"Nenhum arquivo de calçada (.gpkg) encontrado para {municipio_slug}")
+        logger.error(f"Nenhum arquivo de calçada (.gpkg) encontrado em {paths['location_dir']}")
         sys.exit(1)
 
     if not paths["species_csv"]:
-        logger.error(f"Nenhuma tabela de espécies (.csv) encontrada para {municipio_slug}")
+        logger.error(f"Nenhuma tabela de espécies (.csv) encontrada em {paths['location_dir']}")
         sys.exit(1)
 
     logger.info(f"Raster base de entrada ({spec_idx}) selecionado: {paths['raster_tif']}")
@@ -387,6 +419,7 @@ def run_pipeline(
         municipio_slug=municipio_slug,
         export_enabled=export_maps,
         pipeline_params=active_params,
+        export_comparatives=export_comparatives,
     )
 
     aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
@@ -398,10 +431,12 @@ def run_pipeline(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea (ENV + CLI Overrides)")
     parser.add_argument(
+        "--local",
         "--municipio",
-        choices=MUNICIPALITY_SLUGS,
-        default="saomateus",
-        help="Município a processar (saomateus, colatina, linhares, vitoria)",
+        "--cidade",
+        dest="local",
+        default=DEFAULT_LOCATION,
+        help=f"Local/Município a processar (escolhas: {', '.join(AVAILABLE_LOCATIONS)}, padrão: {DEFAULT_LOCATION})",
     )
     parser.add_argument(
         "--spectral-index",
@@ -513,10 +548,31 @@ if __name__ == "__main__":
         dest="export_maps",
         help="Desativa a exportação automática de mapas em imagem PNG (ativada por padrão)",
     )
+    parser.add_argument(
+        "--export-comparatives",
+        action="store_true",
+        default=EXPORT_COMPARATIVES,
+        help="Ativa a exportação de painéis comparativos multi-área (desativado por padrão)",
+    )
+    parser.add_argument(
+        "--only-comparatives",
+        action="store_true",
+        default=False,
+        help="Executa apenas a geração dos painéis comparativos consolidados de todas as áreas e sai",
+    )
     args = parser.parse_args()
 
+    if args.only_comparatives:
+        logger.runtime(f"=== GERANDO APENAS PAINÉIS COMPARATIVOS MULTI-ÁREA ({args.spectral_index.upper()}) ===")
+        export_all_comparative_stage_maps(
+            export_enabled=True,
+            spectral_index=args.spectral_index.upper(),
+        )
+        logger.runtime("=== PAINÉIS COMPARATIVOS FINALIZADOS COM SUCESSO ===")
+        sys.exit(0)
+
     run_pipeline(
-        municipio_slug=args.municipio,
+        municipio_slug=args.local,
         spectral_index=args.spectral_index,
         custom_vegetation_raster_path=args.custom_vegetation_raster_path,
         custom_sidewalk_vector_path=args.custom_sidewalk_vector_path,
@@ -534,4 +590,5 @@ if __name__ == "__main__":
         buffer_tubulacao=args.buffer_tubulacao,
         buffer_bueiro=args.buffer_bueiro,
         export_maps=args.export_maps,
+        export_comparatives=args.export_comparatives,
     )

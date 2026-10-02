@@ -20,6 +20,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.config import (
+    DATA_DIR,
+    get_output_dir,
+    DEFAULT_BAND_RED,
+    DEFAULT_BAND_NIR,
+    DEFAULT_NORMALIZATION_METHOD,
+    EXPORT_COMPARATIVES,
+)
 from src.indices.pipeline import VegetationIndicesPipeline, find_multitemporal_images
 
 logging.basicConfig(
@@ -29,9 +37,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("run_indices")
 
-DEFAULT_INPUT_DIR = PROJECT_ROOT.parent.parent.parent / "03_Dados_e_Bases" / "04_Projetos_QGIS" / "tcc_ndvi"
-DEFAULT_COMP_DIR = PROJECT_ROOT.parent.parent / "02_Outputs_Produtos" / "06_Comparativos_Indices"
-DEFAULT_RAST_DIR = PROJECT_ROOT.parent.parent / "02_Outputs_Produtos" / "01_Indices_Vegetacao"
+DEFAULT_INPUT_DIR = DATA_DIR
+DEFAULT_COMP_DIR = get_output_dir("06_Comparativos_Indices")
+DEFAULT_RAST_DIR = get_output_dir("01_Indices_Vegetacao")
 
 
 def parse_args() -> argparse.Namespace:
@@ -43,7 +51,7 @@ def parse_args() -> argparse.Namespace:
         dest="input_dir",
         type=Path,
         default=DEFAULT_INPUT_DIR,
-        help=f"Diretório de entrada contendo as imagens multiespectrais brutas/mescladas de 4 bandas (Padrão: {DEFAULT_INPUT_DIR})",
+        help=f"Diretório de entrada contendo as imagens multiespectrais brutas de 4 bandas (Padrão: {DEFAULT_INPUT_DIR})",
     )
     parser.add_argument(
         "--single-multispectral-file", "--single-file",
@@ -77,20 +85,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--red-band",
         type=int,
-        default=3,
-        help="Número da banda Vermelha (Red) no GeoTIFF (1-indexado, padrão: 3).",
+        default=DEFAULT_BAND_RED,
+        help=f"Número da banda Vermelha (Red) no GeoTIFF (1-indexado, padrão: {DEFAULT_BAND_RED}).",
     )
     parser.add_argument(
         "--nir-band",
         type=int,
-        default=4,
-        help="Número da banda Infravermelha (NIR) no GeoTIFF (1-indexado, padrão: 4).",
+        default=DEFAULT_BAND_NIR,
+        help=f"Número da banda Infravermelha (NIR) no GeoTIFF (1-indexado, padrão: {DEFAULT_BAND_NIR}).",
     )
     parser.add_argument(
         "--normalization",
         choices=["theoretical", "minmax"],
-        default="theoretical",
-        help="Método de normalização numérica para o intervalo [0, 1] (padrão: theoretical).",
+        default=DEFAULT_NORMALIZATION_METHOD,
+        help=f"Método de normalização numérica para o intervalo [0, 1] (padrão: {DEFAULT_NORMALIZATION_METHOD}).",
     )
     parser.add_argument(
         "--dpi",
@@ -102,6 +110,12 @@ def parse_args() -> argparse.Namespace:
         "--no-rasters",
         action="store_true",
         help="Se informado, ignora a exportação dos rasters GeoTIFF individuais.",
+    )
+    parser.add_argument(
+        "--export-comparatives",
+        action="store_true",
+        default=EXPORT_COMPARATIVES,
+        help="Ativa a exportação dos painéis comparativos PNG/PDF (desativado por padrão).",
     )
     return parser.parse_args()
 
@@ -133,8 +147,12 @@ def main() -> int:
             output_comparatives_dir=args.output_comparatives,
             output_rasters_dir=args.output_rasters if not args.no_rasters else None,
             export_rasters=not args.no_rasters,
+            export_comparatives=args.export_comparatives,
         )
-        logger.info(f"Processamento concluído para arquivo único. Comparativo gerado em: {plot_path}")
+        if plot_path:
+            logger.info(f"Processamento concluído para arquivo único. Comparativo gerado em: {plot_path}")
+        else:
+            logger.info("Processamento concluído para arquivo único (comparativo desativado).")
         return 0
 
     if not args.input_dir.exists():
@@ -146,6 +164,7 @@ def main() -> int:
         output_comparatives_dir=args.output_comparatives,
         output_rasters_dir=args.output_rasters if not args.no_rasters else None,
         export_rasters=not args.no_rasters,
+        export_comparatives=args.export_comparatives,
     )
 
     logger.info(f"Processamento em lote concluído com sucesso. Total de registros gerados: {len(df_stats)}")

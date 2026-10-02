@@ -1,5 +1,12 @@
+import re
 from pathlib import Path
 from typing import Dict, Optional, List
+
+try:
+    from src.config import EXCLUDE_KEYWORDS, LOCATION_PREFIX_MAP
+except ImportError:
+    from config import EXCLUDE_KEYWORDS, LOCATION_PREFIX_MAP
+
 
 def find_first_file(directory: Path, pattern: str) -> Optional[Path]:
     """Busca o primeiro arquivo que atenda ao padrão glob dentro do diretório especificado."""
@@ -24,7 +31,7 @@ def find_matching_file(
         return None
 
     if exclude_keywords is None:
-        exclude_keywords = ["_new", " - new"]
+        exclude_keywords = EXCLUDE_KEYWORDS
 
     all_files = sorted(list(directory.glob(extension)))
     valid_candidates = [
@@ -48,7 +55,6 @@ def find_matching_file(
     return None
 
 
-
 def find_base_multispectral_raster(
     directory: Path,
     municipio_slug: str,
@@ -61,14 +67,7 @@ def find_base_multispectral_raster(
     if not directory.exists():
         return None
 
-    prefix_map = {
-        "saomateus": "SM",
-        "sao_mateus": "SM",
-        "colatina": "COL",
-        "linhares": "LIN",
-        "vitoria": "VIX",
-    }
-    prefix = prefix_map.get(municipio_slug.lower(), municipio_slug.upper())
+    prefix = LOCATION_PREFIX_MAP.get(municipio_slug.lower(), municipio_slug.upper())
 
     exclude_suffixes = (
         "_NDVI.TIF",
@@ -88,11 +87,11 @@ def find_base_multispectral_raster(
     if not candidates:
         return None
 
-    import re
     # Ordenar por data (YYYYMMDD) decrescente para priorizar a cena mais recente
     candidates.sort(
         key=lambda x: re.findall(r"20\d{6}", x.stem) or [x.stem],
         reverse=True,
     )
     return candidates[0]
+
 
