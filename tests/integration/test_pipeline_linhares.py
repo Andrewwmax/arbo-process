@@ -12,6 +12,8 @@ from src.species_selection.botanical_engine import select_best_species_for_centr
 
 def test_integration_pipeline_linhares():
     species_path = DATA_DIR / "linhares_shell" / "linhares_especies.csv"
+    if not species_path.exists():
+        species_path = DATA_DIR / "linhares_shell" / "especies" / "linhares_especies.csv"
     assert species_path.exists()
     df_species = pd.read_csv(species_path)
     assert not df_species.empty
