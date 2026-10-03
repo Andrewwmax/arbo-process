@@ -35,17 +35,21 @@ def export_points(measurements: List[WidthMeasurement], crs: str = DEFAULT_CRS) 
 def export_cross_sections(measurements: List[WidthMeasurement], crs: str = DEFAULT_CRS) -> gpd.GeoDataFrame:
     """
     Converte as medições em um GeoDataFrame de Linhas (LineString) representando as seções transversais.
+    Filtra medições vazias ou com largura zero para não poluir o arquivo vetorial com linhas inexistentes.
     """
     if not measurements:
         return gpd.GeoDataFrame(columns=["id", "distancia_m", "largura_m", "geometry"], geometry="geometry", crs=crs)
     data = []
     for idx, m in enumerate(measurements, start=1):
-        data.append({
-            "id": idx,
-            "distancia_m": round(m.distance_along_axis, 2),
-            "largura_m": round(m.width, 2),
-            "geometry": m.cross_section,
-        })
+        if m.cross_section is not None and not m.cross_section.is_empty and m.width > 0:
+            data.append({
+                "id": idx,
+                "distancia_m": round(m.distance_along_axis, 2),
+                "largura_m": round(m.width, 2),
+                "geometry": m.cross_section,
+            })
+    if not data:
+        return gpd.GeoDataFrame(columns=["id", "distancia_m", "largura_m", "geometry"], geometry="geometry", crs=crs)
     return gpd.GeoDataFrame(data, crs=crs)
 
 

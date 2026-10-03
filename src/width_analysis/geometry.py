@@ -12,6 +12,24 @@ from src.logs.the_logger import get_app_logger
 logger = get_app_logger()
 
 
+def _read_vector_safely(file_path: str) -> gpd.GeoDataFrame:
+    """
+    Carrega arquivo vetorial selecionando preferencialmente a camada de calçadas caso
+    o GeoPackage contenha múltiplas camadas (ex: 'calcada' e 'dissolvido').
+    """
+    try:
+        import pyogrio
+        layers_info = pyogrio.list_layers(file_path)
+        if len(layers_info) > 1:
+            layer_names = [l[0] for l in layers_info]
+            for candidate in ["calcada", "calcada_real", layer_names[0]]:
+                if candidate in layer_names:
+                    return gpd.read_file(file_path, layer=candidate)
+    except Exception:
+        pass
+    return gpd.read_file(file_path)
+
+
 def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     """
     Carrega um arquivo geoespacial (Shapefile, GeoPackage, GeoJSON) e retorna a geometria consolidada do polígono.
@@ -20,7 +38,7 @@ def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     if not Path(file_path).exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {file_path}")
 
-    gdf = gpd.read_file(file_path)
+    gdf = _read_vector_safely(file_path)
     if gdf.empty:
         raise ValueError("O arquivo vetorial carregado está vazio.")
 
@@ -37,7 +55,7 @@ def load_all_polygons(file_path: str) -> List[Polygon]:
     if not Path(file_path).exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {file_path}")
 
-    gdf = gpd.read_file(file_path)
+    gdf = _read_vector_safely(file_path)
     if gdf.empty:
         raise ValueError("O arquivo vetorial carregado está vazio.")
 

@@ -3,7 +3,7 @@ Módulo measurement.py: Criação de seções transversais, corte com o polígon
 """
 
 from dataclasses import dataclass
-from typing import Tuple, Union, Optional, Any
+from typing import Tuple, Union, Optional, Any, List
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, MultiLineString
 from src.logs.the_logger import get_app_logger
 
@@ -44,30 +44,47 @@ def intersect_polygon(polygon: Union[Polygon, MultiPolygon], cross_section: Line
     return intersection
 
 
-def measure_width(intersection_geom: Union[LineString, MultiLineString, Any], sample_point: Point) -> Tuple[float, Optional[LineString]]:
+def _extract_all_linestrings(geom: Any) -> List[LineString]:
     """
-    Calcula a largura métrica da interseção. Se for MultiLineString (múltiplos cortes em polígonos complexos),
-    seleciona o segmento contínuo que intersecta ou que está mais próximo do ponto de amostragem.
+    Extrai recursivamente todos os LineStrings válidos de qualquer tipo geométrico,
+    incluindo MultiLineString e GeometryCollection.
     """
-    if intersection_geom is None or intersection_geom.is_empty:
-        return (0.0, None)
+    if geom is None or geom.is_empty:
+        return []
+    if isinstance(geom, LineString):
+        return [geom]
+    if isinstance(geom, MultiLineString):
+        return [l for l in geom.geoms if not l.is_empty]
+    if hasattr(geom, "geoms"):
+        lines = []
+        for g in geom.geoms:
+            lines.extend(_extract_all_linestrings(g))
+        return lines
+    return []
 
-    if isinstance(intersection_geom, LineString):
-        return (intersection_geom.length, intersection_geom)
 
-    if isinstance(intersection_geom, MultiLineString):
-        lines = list(intersection_geom.geoms)
-        
-        # Procura a linha que contém ou está mais próxima do ponto de amostragem
-        closest_line = min(lines, key=lambda l: l.distance(sample_point))
-        return (closest_line.length, closest_line)
-
-    # Caso a interseção resulte em GeometryCollection, extrai linhas
-    lines = [g for g in getattr(intersection_geom, "geoms", []) if isinstance(g, LineString)]
+def measure_width(
+    intersection_geom: Union[LineString, MultiLineString, Any],
+    sample_point: Point,
+    max_distance_from_point: float = 2.0,
+) -> Tuple[float, Optional[LineString]]:
+    """
+    Calcula a largura métrica da interseção. Se for MultiLineString ou GeometryCollection
+    (múltiplos cortes em polígonos complexos), seleciona o segmento contínuo que intersecta
+    ou está mais próximo do ponto de amostragem.
+    Descarta segmentos distantes (> max_distance_from_point) para evitar medições espúrias
+    em polígonos vizinhos ou trechos desconexos.
+    """
+    lines = _extract_all_linestrings(intersection_geom)
     if not lines:
         return (0.0, None)
 
-    closest_line = min(lines, key=lambda l: l.distance(sample_point))
+    # Filtra linhas próximas ao ponto de amostragem
+    candidate_lines = [l for l in lines if l.distance(sample_point) <= max_distance_from_point]
+    if not candidate_lines:
+        return (0.0, None)
+
+    closest_line = min(candidate_lines, key=lambda l: l.distance(sample_point))
     return (closest_line.length, closest_line)
 
 
@@ -81,16 +98,20 @@ def compute_local_width(
 ) -> WidthMeasurement:
     """
     Função principal de medição da largura local para um ponto de amostragem.
+    Garante que a seção transversal seja rigorosamente recortada dentro do polígono,
+    nunca propagando a linha transversal de sondagem (probe line) não recortada.
     """
-    cross_section = create_cross_section(sample_point, normal, length=cross_section_length)
-    clipped = intersect_polygon(polygon, cross_section)
+    probe_line = create_cross_section(sample_point, normal, length=cross_section_length)
+    clipped = intersect_polygon(polygon, probe_line)
     width, valid_section = measure_width(clipped, sample_point)
+
+    final_section = valid_section if (valid_section is not None and not valid_section.is_empty) else LineString()
 
     return WidthMeasurement(
         point=sample_point,
         distance_along_axis=distance_along_axis,
         width=width,
-        cross_section=valid_section if valid_section else cross_section,
+        cross_section=final_section,
         tangent=tangent,
         normal=normal,
     )
