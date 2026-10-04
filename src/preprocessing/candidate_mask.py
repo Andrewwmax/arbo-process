@@ -128,10 +128,19 @@ def extract_sidewalk_width(geometry: Polygon) -> float:
 from scipy.spatial import cKDTree
 
 
-def assign_local_width_from_analysis(centroids_gdf: gpd.GeoDataFrame, width_pts_gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+def assign_local_width_from_analysis(
+    centroids_gdf: gpd.GeoDataFrame,
+    width_pts_gdf: gpd.GeoDataFrame,
+    max_search_distance: float = 5.0,
+) -> gpd.GeoDataFrame:
     """
     Atribui a largura local exata L_c a cada centroide candidato utilizando cKDTree sobre os pontos
     de medição gerados pelo módulo width_analysis.
+    
+    Aplica um raio de busca máximo (max_search_distance, padrão: 5.0m). Centroides que estejam
+    além dessa distância de qualquer ponto de medição do eixo central não possuem medição local válida
+    (ex: trecho de calçada não analisado ou fora do alcance), recebendo largura 0.0m para evitar
+    a herança espúria de larguras de calçadas de outras ruas distantes.
     """
     if width_pts_gdf is None or width_pts_gdf.empty or centroids_gdf.empty:
         return centroids_gdf
@@ -146,8 +155,13 @@ def assign_local_width_from_analysis(centroids_gdf: gpd.GeoDataFrame, width_pts_
     tree = cKDTree(meas_coords)
     cent_coords = np.array([(geom.x, geom.y) for geom in result_gdf.geometry])
 
-    _, indices = tree.query(cent_coords)
-    result_gdf["largura_calcada_m"] = widths[indices]
+    dists, indices = tree.query(cent_coords, distance_upper_bound=max_search_distance)
+    
+    assigned_widths = np.zeros(len(cent_coords), dtype=float)
+    valid_mask = (dists <= max_search_distance) & (indices < len(widths))
+    assigned_widths[valid_mask] = widths[indices[valid_mask]]
+
+    result_gdf["largura_calcada_m"] = assigned_widths
     return result_gdf
 
 
@@ -160,6 +174,7 @@ def extract_vacant_centroids_from_raster_data(
     max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
+    max_search_distance: float = 5.0,
 ) -> gpd.GeoDataFrame:
     """
     Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame de Centroides.
@@ -201,14 +216,15 @@ def extract_vacant_centroids_from_raster_data(
 
     # Se pontos de medição do width_analysis forem fornecidos, atribui a largura local exata L_c
     if width_pts_gdf is not None and not width_pts_gdf.empty:
-        joined_gdf = assign_local_width_from_analysis(joined_gdf, width_pts_gdf)
+        joined_gdf = assign_local_width_from_analysis(
+            joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
+        )
     elif "largura_calcada_m" not in joined_gdf.columns:
         joined_gdf["largura_calcada_m"] = 2.5
 
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
     logger.info(f"Centroides de pixels vagos extraídos: {len(filtered_gdf)} pontos candidatos.")
     return filtered_gdf
-
 
 
 def process_ndvi_tif_file(
@@ -221,6 +237,7 @@ def process_ndvi_tif_file(
     spectral_index: str = "NDVI",
     red_band: int = 3,
     nir_band: int = 4,
+    max_search_distance: float = 5.0,
 ) -> gpd.GeoDataFrame:
     """
     Lê um arquivo GeoTIFF de vegetação (.tif) via Rasterio e extrai os centroides de pixels vagos.
@@ -291,6 +308,7 @@ def process_ndvi_tif_file(
             max_index_threshold=effective_max,
             min_sidewalk_width=min_sidewalk_width,
             width_pts_gdf=width_pts_gdf,
+            max_search_distance=max_search_distance,
         )
         if not centroids_gdf.empty:
             centroids_gdf["indice_vegetacao"] = centroids_gdf["ndvi"]

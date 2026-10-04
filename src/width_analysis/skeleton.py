@@ -134,8 +134,9 @@ def extract_skeleton(geom: Union[Polygon, MultiPolygon], sample_dist: float = 0.
         logger.debug(f"[width_analysis] Voronoi falhou ({e}), usando fallback.")
         return _fallback_centerline(geom)
 
-    # Filtra arestas do Voronoi contidas estritamente no polígono
+    # Filtra arestas do Voronoi contidas no polígono com tolerância a corredores estreitos
     inside_lines = []
+    buffered_geom = geom.buffer(0.05)
     for v1_idx, v2_idx in vor.ridge_vertices:
         if v1_idx >= 0 and v2_idx >= 0:
             p1 = Point(vor.vertices[v1_idx])
@@ -145,6 +146,14 @@ def extract_skeleton(geom: Union[Polygon, MultiPolygon], sample_dist: float = 0.
             # Verifica se a linha do Voronoi está contida no polígono
             if geom.contains(line) or geom.covers(line):
                 inside_lines.append(line)
+            elif buffered_geom.contains(line):
+                # Para calçadas muito estreitas (< 1m), oscilações milimétricas de vértices
+                # não devem romper a continuidade: recorta rigorosamente dentro do polígono
+                clipped = line.intersection(geom)
+                if isinstance(clipped, LineString) and clipped.length > 0.01:
+                    inside_lines.append(clipped)
+                elif isinstance(clipped, MultiLineString):
+                    inside_lines.extend([l for l in clipped.geoms if l.length > 0.01])
 
     if not inside_lines:
         return _fallback_centerline(geom)
@@ -155,9 +164,14 @@ def extract_skeleton(geom: Union[Polygon, MultiPolygon], sample_dist: float = 0.
     return merged
 
 
-def simplify_skeleton(skeleton: Union[LineString, MultiLineString], min_branch_length: float = 3.0) -> LineString:
+def simplify_skeleton(
+    skeleton: Union[LineString, MultiLineString],
+    min_branch_length: float = 3.0,
+) -> Union[LineString, MultiLineString]:
     """
-    Simplifica o skeleton removendo ramificações secundárias (espículas) e retendo o caminho contínuo mais longo.
+    Simplifica o skeleton removendo espículas secundárias e preservando TODOS os ramos
+    relevantes de calçadas em anel (quadras), bifurcações ou trechos múltiplos.
+    Retorna LineString (se apenas um ramo) ou MultiLineString (se múltiplos ramos válidos).
     """
     logger.debug("[width_analysis] Simplificando skeleton e eliminando ramificações...")
     if skeleton is None or skeleton.is_empty:
@@ -170,9 +184,15 @@ def simplify_skeleton(skeleton: Union[LineString, MultiLineString], min_branch_l
         lines = [l for l in skeleton.geoms if not l.is_empty]
         if not lines:
             return LineString()
+
         valid_lines = [l for l in lines if l.length >= min_branch_length]
         if not valid_lines:
-            valid_lines = lines
+            # Em calçadas pequenas com ramos menores que min_branch_length,
+            # preserva as maiores linhas para não descartar a calçada
+            max_len = max(l.length for l in lines)
+            valid_lines = [l for l in lines if l.length >= max_len * 0.5]
+            if not valid_lines:
+                valid_lines = lines
 
         union_geom = unary_union(valid_lines)
         if isinstance(union_geom, LineString):
@@ -181,8 +201,13 @@ def simplify_skeleton(skeleton: Union[LineString, MultiLineString], min_branch_l
         merged = safe_linemerge(union_geom)
         if isinstance(merged, LineString):
             return merged
-        elif isinstance(merged, MultiLineString) and len(merged.geoms) > 0:
-            sorted_merged = sorted(list(merged.geoms), key=lambda l: l.length, reverse=True)
-            return sorted_merged[0]
+        elif isinstance(merged, MultiLineString):
+            # Preserva TODOS os ramos que atendam ao comprimento mínimo
+            final_branches = [b for b in merged.geoms if b.length >= min_branch_length]
+            if not final_branches:
+                final_branches = list(merged.geoms)
+            if len(final_branches) == 1:
+                return final_branches[0]
+            return MultiLineString(final_branches)
 
     return LineString()

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 import geopandas as gpd
-from shapely.geometry import Polygon, MultiPolygon
+from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString
 
 from src.width_analysis.geometry import load_polygon, clean_geometry, load_all_polygons
 from src.width_analysis.skeleton import extract_skeleton, simplify_skeleton
@@ -57,30 +57,36 @@ def analyze_polygon_width(
             if centerline is None or centerline.is_empty:
                 continue
 
-            centerlines.append(centerline)
+            # Suporta tanto LineString quanto MultiLineString (múltiplos ramos/faces da quadra)
+            branches = [centerline] if isinstance(centerline, LineString) else list(centerline.geoms)
 
-            # 3. Amostragem em intervalos fixos
-            samples = sample_centerline(centerline, step=sample_distance)
-            total_len = centerline.length
-            
-            # 4. Medição de largura local por seção transversal
-            for idx, pt in enumerate(samples):
-                dist_along = min(idx * sample_distance, total_len)
+            for b in branches:
+                if b.is_empty or b.length == 0:
+                    continue
+                centerlines.append(b)
+
+                # 3. Amostragem em intervalos fixos
+                samples = sample_centerline(b, step=sample_distance)
+                total_len = b.length
                 
-                tangent = compute_tangent(centerline, distance=dist_along, window=tangent_window)
-                normal = compute_normal(tangent)
-                
-                meas = compute_local_width(
-                    polygon=polygon,
-                    sample_point=pt,
-                    distance_along_axis=global_distance + dist_along,
-                    normal=normal,
-                    tangent=tangent,
-                    cross_section_length=cross_section_length,
-                )
-                all_measurements.append(meas)
-                
-            global_distance += total_len
+                # 4. Medição de largura local por seção transversal
+                for idx, pt in enumerate(samples):
+                    dist_along = min(idx * sample_distance, total_len)
+                    
+                    tangent = compute_tangent(b, distance=dist_along, window=tangent_window)
+                    normal = compute_normal(tangent)
+                    
+                    meas = compute_local_width(
+                        polygon=polygon,
+                        sample_point=pt,
+                        distance_along_axis=global_distance + dist_along,
+                        normal=normal,
+                        tangent=tangent,
+                        cross_section_length=cross_section_length,
+                    )
+                    all_measurements.append(meas)
+                    
+                global_distance += total_len
             
         except Exception as e:
             logger.warning(f"[width_analysis] Falha ao processar feição de calçada {p_idx}: {e}")

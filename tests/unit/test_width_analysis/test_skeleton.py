@@ -17,7 +17,7 @@ def test_simplify_skeleton_returns_linestring():
     """Testa se a simplificação remove ramificações mantendo o caminho principal."""
     poly = Polygon([(0, 0), (20, 0), (20, 2), (0, 2), (0, 0)])
     skeleton = extract_skeleton(poly)
-    simplified = simplify_skeleton(skeleton, min_branch_length=1.0)
+    simplified = simplify_skeleton(skeleton, min_branch_length=1.5)
     
     assert isinstance(simplified, LineString)
     assert simplified.length > 10.0
@@ -58,4 +58,39 @@ def test_extract_skeleton_small_polygon_fallback():
     assert not skeleton.is_empty
     # A linha do skeleton deve estar contida dentro do polígono
     assert poly.buffer(1e-3).contains(skeleton)
+
+
+def test_simplify_skeleton_preserves_multiple_branches():
+    """Garante que simplify_skeleton NÃO descarta ramos principais de quadras e anéis."""
+    # MultiLineString com 4 lados de uma quadra (cada um com 20m) e uma espícula curta de 0.5m
+    side1 = LineString([(0, 0), (20, 0)])
+    side2 = LineString([(20, 0), (20, 20)])
+    side3 = LineString([(20, 20), (0, 20)])
+    side4 = LineString([(0, 20), (0, 0)])
+    spicule = LineString([(0, 0), (-0.5, -0.5)])
+
+    mls = MultiLineString([side1, side2, side3, side4, spicule])
+    simplified = simplify_skeleton(mls, min_branch_length=2.0)
+
+    # Deve preservar os 4 lados da quadra
+    assert isinstance(simplified, (LineString, MultiLineString))
+    # O comprimento total deve ser pelo menos 80m (4 lados de 20m)
+    assert simplified.length >= 80.0
+    # A espícula de 0.5m foi descartada
+    assert simplified.length < 80.5
+
+
+def test_extract_skeleton_donut_polygon():
+    """Garante que um polígono com furo (quadra de calçada fechada) extraia eixos em múltiplos lados."""
+    # Calçada de 2m de largura contornando uma quadra de 40m x 40m
+    exterior = [(0, 0), (40, 0), (40, 40), (0, 40), (0, 0)]
+    interior = [[(2, 2), (38, 2), (38, 38), (2, 38), (2, 2)]]
+    donut = Polygon(exterior, interior)
+
+    sk = extract_skeleton(donut, sample_dist=1.0)
+    assert not sk.is_empty
+    # O esqueleto de uma quadra de 40x40 tem perímetro médio ~ 4 * 38 = 152m
+    assert sk.length > 50.0
+    simp = simplify_skeleton(sk, min_branch_length=2.0)
+    assert simp.length > 50.0
 

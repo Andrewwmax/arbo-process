@@ -73,3 +73,25 @@ def test_export_masked_ndvi_tif_preserves_georeferencing_and_metadata(tmp_path):
         # Pixels com NDVI >= 0.3 ou fora da calçada devem ser NaN (nodata)
         assert np.isnan(masked_array[0, 2])
         assert np.isnan(masked_array[0, 3])
+
+
+def test_assign_local_width_from_analysis_distance_cutoff():
+    """Garante que centroides além de max_search_distance recebam largura 0.0 e não herdem larguras distantes."""
+    from shapely.geometry import Point
+    from src.preprocessing.candidate_mask import assign_local_width_from_analysis
+
+    # Dois centroides: um próximo (1m) e outro distante (20m) da medição
+    cent_close = Point(0.0, 1.0)
+    cent_far = Point(0.0, 20.0)
+    centroids_gdf = gpd.GeoDataFrame([{"geometry": cent_close}, {"geometry": cent_far}], crs="EPSG:31984")
+
+    # Ponto de medição do width_analysis na origem com largura 3.5m
+    meas_pt = Point(0.0, 0.0)
+    width_pts_gdf = gpd.GeoDataFrame([{"geometry": meas_pt, "largura_m": 3.5}], crs="EPSG:31984")
+
+    res = assign_local_width_from_analysis(centroids_gdf, width_pts_gdf, max_search_distance=5.0)
+
+    # O ponto próximo deve herdar 3.5m
+    assert pytest.approx(res.iloc[0]["largura_calcada_m"], abs=1e-3) == 3.5
+    # O ponto distante deve ser zerado (0.0m)
+    assert res.iloc[1]["largura_calcada_m"] == 0.0
