@@ -153,7 +153,7 @@ def test_format_statistics_table():
         geometry=[Point(i, 0) for i in range(len(widths))],
         crs="EPSG:31984",
     )
-    stats = compute_sidewalk_statistics(pts_gdf, sample_distance=2.0)
+    stats = compute_sidewalk_statistics(pts_gdf, min_real_width=1.0, sample_distance=2.0)
     table_text = format_statistics_table(stats, municipio_slug="linhares")
 
     assert "ESTATÍSTICAS DA MALHA DE CALÇADAS URBANAS" in table_text
