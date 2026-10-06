@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill. Follow its Execute flow 
 ---
 
 **Design**: `.specs/features/02-background-limite-bairro-mapas/design.md`  
-**Status**: Draft  
+**Status**: Completed  
 
 ---
 
@@ -61,7 +61,7 @@ T5
 **Depends on**: None
 **Requirement**: BGD-03
 **Done when**:
-- [ ] `VECTOR_STYLES["bairro_boundary"]` definido com cor, espessura, tracejado e zorder apropriados.
+- [x] `VECTOR_STYLES["bairro_boundary"]` definido com cor, espessura, tracejado e zorder apropriados.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): adicionar estilo cartografico para limite do bairro`
@@ -74,10 +74,10 @@ T5
 **Depends on**: T1
 **Requirement**: BGD-02, BGD-04, BGD-05
 **Done when**:
-- [ ] `export_raster_to_image` aceita e plota `bg_bairro_gdf`.
-- [ ] `export_vector_gdf_to_image` aceita e plota `bg_bairro_gdf`.
-- [ ] Legenda cartográfica inclui "Limite do Bairro".
-- [ ] Trata graciosamente caso `bg_bairro_gdf` seja None ou vazio.
+- [x] `export_raster_to_image` aceita e plota `bg_bairro_gdf`.
+- [x] `export_vector_gdf_to_image` aceita e plota `bg_bairro_gdf`.
+- [x] Legenda cartográfica inclui "Limite do Bairro".
+- [x] Trata graciosamente caso `bg_bairro_gdf` seja None ou vazio.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): suportar camada de fundo do bairro na renderizacao de mapas`
@@ -90,8 +90,8 @@ T5
 **Depends on**: T2
 **Requirement**: BGD-01, BGD-02
 **Done when**:
-- [ ] `export_all_pipeline_stage_maps` recebe e carrega `bairro_gpkg_path`.
-- [ ] Todas as chamadas de Etapa 1 a 5 recebem `bg_bairro_gdf=bairro_gdf`.
+- [x] `export_all_pipeline_stage_maps` recebe e carrega `bairro_gpkg_path`.
+- [x] Todas as chamadas de Etapa 1 a 5 recebem `bg_bairro_gdf=bairro_gdf`.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): propagar limite do bairro para todas as etapas do pipeline`
@@ -104,8 +104,8 @@ T5
 **Depends on**: T3
 **Requirement**: BGD-01
 **Done when**:
-- [ ] `main.py` conecta `paths["bairro_gpkg"]` ao exportador de mapas.
-- [ ] Parâmetros da execução registram o uso da camada de fundo de bairro.
+- [x] `main.py` conecta `paths["bairro_gpkg"]` ao exportador de mapas.
+- [x] Parâmetros da execução registram o uso da camada de fundo de bairro.
 **Tests**: integration
 **Gate**: full
 **Commit**: `feat(pipeline): conectar vetor de bairro como fundo nos mapas das etapas`
@@ -118,8 +118,8 @@ T5
 **Depends on**: T4
 **Requirement**: BGD-01 a BGD-05
 **Done when**:
-- [ ] Teste unitário verifica inclusão do polígono de bairro no mapa.
-- [ ] Suíte completa do pytest passa sem regressões.
+- [x] Teste unitário verifica inclusão do polígono de bairro no mapa.
+- [x] Suíte completa do pytest passa sem regressões.
 **Tests**: unit
 **Gate**: build
 **Commit**: `test(cartography): validar exportacao de mapas com camada de fundo do bairro`

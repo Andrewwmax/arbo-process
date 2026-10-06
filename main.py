@@ -569,6 +569,7 @@ def run_pipeline(
         export_enabled=export_maps,
         pipeline_params=active_params,
         export_comparatives=export_comparatives,
+        bairro_gpkg_path=paths.get("bairro_gpkg"),
     )
 
     aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
