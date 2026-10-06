@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill. Follow its Execute flow 
 ---
 
 **Design**: `.specs/features/01-processamento-indices-fused-bands/design.md`  
-**Status**: Draft  
+**Status**: Completed  
 
 ---
 

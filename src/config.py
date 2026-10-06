@@ -117,6 +117,11 @@ DEFAULT_NORMALIZATION_METHOD: str = get_env("ARBO_NORMALIZATION_METHOD", "theore
 
 # Caminhos Explícitos Customizados Opcionais (Overrides)
 CUSTOM_VEGETATION_RASTER_PATH: str = get_env("ARBO_CUSTOM_VEGETATION_RASTER_PATH", "", str)
+CUSTOM_FUSED_RASTER_PATH: str = get_env(
+    "ARBO_CUSTOM_FUSED_RASTER_PATH",
+    get_env("ARBO_FUSED_RASTER_PATH", "", str),
+    str,
+)
 CUSTOM_SIDEWALK_VECTOR_PATH: str = get_env("ARBO_CUSTOM_SIDEWALK_VECTOR_PATH", "", str)
 CUSTOM_SPECIES_CSV_PATH: str = get_env("ARBO_CUSTOM_SPECIES_CSV_PATH", "", str)
 
@@ -170,6 +175,13 @@ KEYWORDS_RASTER: List[str] = _parse_list(
     get_env(
         "ARBO_KEYWORDS_RASTER",
         "indice/NDVI/*.tif,indice/SAVI/*.tif,indice/OSAVI/*.tif,indice/MSAVI/*.tif,indice/*/*.tif,NDVI/*.tif,SAVI/*.tif,OSAVI/*.tif,MSAVI/*.tif,raster/*.tif,*.tif",
+        str,
+    )
+)
+KEYWORDS_FUSED_RASTER: List[str] = _parse_list(
+    get_env(
+        "ARBO_KEYWORDS_FUSED_RASTER",
+        "raster/*.tif,raster/*.tiff,*.tif",
         str,
     )
 )

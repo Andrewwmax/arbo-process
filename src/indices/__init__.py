@@ -10,7 +10,14 @@ from src.indices.base import (
     list_registered_indices,
     register_index,
 )
-import src.indices.spectral  # Carrega e registra NDVI, SAVI, OSAVI, MSAVI
+from src.indices.spectral import (
+    Indice,
+    NDVI,
+    SAVI,
+    OSAVI,
+    MSAVI,
+    INDICES_REGISTRADOS,
+)
 from src.indices.comparative_plot import render_comparative_figure
 from src.indices.exporter import export_index_geotiff
 from src.indices.normalization import (
@@ -21,6 +28,7 @@ from src.indices.normalization import (
 )
 from src.indices.pipeline import (
     VegetationIndicesPipeline,
+    calculate_index_from_fused_raster,
     extract_city_and_date,
     find_multitemporal_images,
 )
@@ -44,6 +52,12 @@ __all__ = [
     "register_index",
     "get_registered_index",
     "list_registered_indices",
+    "Indice",
+    "NDVI",
+    "SAVI",
+    "OSAVI",
+    "MSAVI",
+    "INDICES_REGISTRADOS",
     "NormalizationMethod",
     "normalize_index_array",
     "normalize_theoretical",
@@ -59,6 +73,7 @@ __all__ = [
     "export_index_geotiff",
     "render_comparative_figure",
     "VegetationIndicesPipeline",
+    "calculate_index_from_fused_raster",
     "extract_city_and_date",
     "find_multitemporal_images",
 ]

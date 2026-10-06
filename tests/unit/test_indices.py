@@ -19,6 +19,13 @@ from src.indices import (
     normalize_theoretical,
     register_index,
     VegetationIndicesPipeline,
+    calculate_index_from_fused_raster,
+    Indice,
+    NDVI,
+    SAVI,
+    OSAVI,
+    MSAVI,
+    INDICES_REGISTRADOS,
 )
 from src.indices.spectral import MSAVIIndex, NDVIIndex, OSAVIIndex, SAVIIndex
 
@@ -179,3 +186,114 @@ def test_pipeline_execution_synthetic_raster():
         assert cidade_folder.exists()
         generated_tifs = list(cidade_folder.glob("*.tif"))
         assert len(generated_tifs) == 4
+
+
+def test_indice_classes_processing():
+    # Testa instâncias diretas de Indice (process_raw_bands_to_indice.py)
+    red = np.array([[200, 0, -10]], dtype=np.float32)
+    nir = np.array([[800, 0, 500]], dtype=np.float32)
+
+    ndvi_calc = NDVI()
+    res = ndvi_calc.processar(red, nir)
+    assert np.isclose(res[0, 0], (800 - 200) / (800 + 200), atol=1e-4)
+    assert res[0, 1] == Indice.NODATA_VALUE  # red <= 0 or nir <= 0
+    assert res[0, 2] == Indice.NODATA_VALUE  # red <= 0
+
+    savi_calc = SAVI(l_factor=0.5)
+    res_savi = savi_calc.processar(red, nir)
+    assert np.isclose(res_savi[0, 0], ((800 - 200) * 1.5) / (800 + 200 + 0.5), atol=1e-4)
+
+    osavi_calc = OSAVI()
+    res_osavi = osavi_calc.processar(red, nir)
+    assert np.isclose(res_osavi[0, 0], (800 - 200) / (800 + 200 + 0.16), atol=1e-4)
+
+    msavi_calc = MSAVI()
+    res_msavi = msavi_calc.processar(red, nir)
+    assert -1.0 <= res_msavi[0, 0] <= 1.0
+
+
+def test_calculate_index_from_fused_raster_synthetic(tmp_path):
+    # Cria raster sintético de 4 bandas (B3=Red, B4=NIR)
+    fused_tif = tmp_path / "synthetic_fused.tif"
+    out_ndvi_tif = tmp_path / "synthetic_NDVI.tif"
+
+    profile = {
+        "driver": "GTiff",
+        "height": 10,
+        "width": 10,
+        "count": 4,
+        "dtype": rasterio.int16,
+        "crs": "EPSG:31984",
+        "transform": from_origin(365000, 7818000, 2.0, 2.0),
+    }
+
+    with rasterio.open(fused_tif, "w", **profile) as dst:
+        dst.write(np.full((10, 10), 100, dtype=np.int16), 1)  # Blue
+        dst.write(np.full((10, 10), 150, dtype=np.int16), 2)  # Green
+        dst.write(np.full((10, 10), 200, dtype=np.int16), 3)  # Red
+        dst.write(np.full((10, 10), 800, dtype=np.int16), 4)  # NIR
+
+    # 1. Sucesso com NDVI
+    res_path = calculate_index_from_fused_raster(
+        fused_tif=fused_tif,
+        index_name="NDVI",
+        output_tif=out_ndvi_tif,
+        red_band=3,
+        nir_band=4,
+    )
+    assert res_path.exists()
+
+    with rasterio.open(res_path) as dst:
+        assert dst.count == 1
+        assert dst.crs.to_string() == "EPSG:31984"
+        assert dst.nodata == -9999.0
+        data = dst.read(1)
+        expected_ndvi = (800 - 200) / (800 + 200)  # 0.6
+        assert np.allclose(data, expected_ndvi, atol=1e-4)
+
+    # 2. Erro se bandas insuficientes
+    short_tif = tmp_path / "short_bands.tif"
+    short_profile = profile.copy()
+    short_profile["count"] = 2
+    with rasterio.open(short_tif, "w", **short_profile) as dst:
+        dst.write(np.zeros((10, 10), dtype=np.int16), 1)
+        dst.write(np.zeros((10, 10), dtype=np.int16), 2)
+
+    with pytest.raises(ValueError, match="possui apenas 2 bandas"):
+        calculate_index_from_fused_raster(short_tif, "NDVI", tmp_path / "out.tif")
+
+    # 3. Erro se índice inválido
+    with pytest.raises(ValueError, match="não suportado"):
+        calculate_index_from_fused_raster(fused_tif, "INVALID_IDX", tmp_path / "out.tif")
+
+
+def test_calculate_index_from_real_cbers_raster(tmp_path):
+    from src.config import DATA_DIR
+
+    raster_dir = DATA_DIR / "colatina_saosilvano" / "raster"
+    if not raster_dir.exists():
+        pytest.skip("Diretório de raster de Colatina não encontrado.")
+
+    real_fused_candidates = list(raster_dir.glob("*.tif"))
+    if not real_fused_candidates:
+        pytest.skip("Imagem real CBERS-4A não encontrada no diretório local de dados.")
+
+    real_fused = real_fused_candidates[0]
+    out_ndvi = tmp_path / "real_colatina_NDVI.tif"
+    res_path = calculate_index_from_fused_raster(
+        fused_tif=real_fused,
+        index_name="NDVI",
+        output_tif=out_ndvi,
+        red_band=3,
+        nir_band=4,
+    )
+    assert res_path.exists()
+    with rasterio.open(res_path) as src:
+        assert src.count == 1
+        assert src.nodata == -9999.0
+        data = src.read(1)
+        valid = data[data != -9999.0]
+        if valid.size > 0:
+            assert np.all(valid >= -1.0)
+            assert np.all(valid <= 1.0)
+

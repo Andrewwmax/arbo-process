@@ -103,3 +103,32 @@ def test_resolve_municipality_data_paths_logs_trace(tmp_path, monkeypatch):
     assert any("raster_tif" in call for call in trace_calls)
     assert any("calcada_gpkg" in call for call in trace_calls)
     assert any("species_csv" in call for call in trace_calls)
+
+
+def test_resolve_fused_raster_path(tmp_path):
+    loc_dir = tmp_path / "linhares_shell"
+    loc_dir.mkdir()
+    raster_sub = loc_dir / "raster"
+    raster_sub.mkdir()
+    fused_tif = raster_sub / "LIN_PAN_CBERS_4A_WPM_20260207_195_138_L4.tif"
+    fused_tif.touch()
+    (loc_dir / "calcada.gpkg").touch()
+    (loc_dir / "linhares_especies.csv").touch()
+
+    # 1. Resolução automática na subpasta raster/
+    paths = resolve_municipality_data_paths(
+        base_dir=tmp_path,
+        municipio_slug="linhares_shell",
+    )
+    assert paths["fused_raster_tif"] == fused_tif
+
+    # 2. Resolução via override custom_fused_raster_path
+    custom_fused = tmp_path / "my_custom_fused.tif"
+    custom_fused.touch()
+    paths_custom = resolve_municipality_data_paths(
+        base_dir=tmp_path,
+        municipio_slug="linhares_shell",
+        custom_fused_raster_path=str(custom_fused),
+    )
+    assert paths_custom["fused_raster_tif"] == custom_fused
+
