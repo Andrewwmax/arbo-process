@@ -92,3 +92,104 @@ def test_parse_pruning_tolerance():
     assert parse_pruning_tolerance("Baixa") == 1.0
     assert parse_pruning_tolerance("Nao descrita") == 0.0
     assert parse_pruning_tolerance(None) == 0.0
+
+
+def test_rule_1_accessibility_narrow_sidewalk():
+    """Regra 1: Calçadas com largura < 1.50m não recebem nenhuma espécie."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Species A"],
+        "dimensoes_altura_maxima_comum_m": [4.0],
+    })
+    site = {"largura_calcada_m": 1.2}
+    res = classify_compliant_species_for_site(df, site)
+    assert len(res) == 0
+
+
+def test_rule_4_canopy_shape_by_sidewalk_width():
+    """Regra 4: Calçadas estreitas (< 2.0m) rejeitam copas arredondadas e admitem copas compactas."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Árvore Copa Arredondada", "Árvore Copa Colunar"],
+        "morfologia_formato_da_copa": ["Arredondada", "Colunar"],
+    })
+    # Calçada estreita (1.8m)
+    site_estreito = {"largura_calcada_m": 1.8}
+    res_estreito = classify_compliant_species_for_site(df, site_estreito)
+    assert len(res_estreito) == 1
+    assert res_estreito.iloc[0]["identificacao_especie_cientifico"] == "Árvore Copa Colunar"
+
+    # Calçada média (2.5m)
+    site_largo = {"largura_calcada_m": 2.5}
+    res_largo = classify_compliant_species_for_site(df, site_largo)
+    assert len(res_largo) == 2
+
+
+def test_rule_5_trunk_dap_limits():
+    """Regra 5: Limites de DAP máximo conforme gabarito da calçada (40cm < 2m; 60cm < 3m)."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["DAP Pequeno", "DAP Médio", "DAP Gigante"],
+        "dimensoes_dap_maximo_diametro_cm": [30.0, 50.0, 80.0],
+    })
+    # Calçada 1.8m: DAP <= 40cm
+    res_1 = classify_compliant_species_for_site(df, {"largura_calcada_m": 1.8})
+    assert list(res_1["identificacao_especie_cientifico"]) == ["DAP Pequeno"]
+
+    # Calçada 2.5m: DAP <= 60cm
+    res_2 = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5})
+    assert list(res_2["identificacao_especie_cientifico"]) == ["DAP Pequeno", "DAP Médio"]
+
+    # Calçada 3.5m: DAP liberado
+    res_3 = classify_compliant_species_for_site(df, {"largura_calcada_m": 3.5})
+    assert len(res_3) == 3
+
+
+def test_rule_6_bifurcation_height():
+    """Regra 6: Bifurcação mínima >= 1.80m a menos que tenha alta tolerância a poda de condução."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Bif Alta", "Bif Baixa Sem Poda", "Bif Baixa Com Poda"],
+        "infraestrutura_altura_da_primeira_bifurcacao_m": ["2.0", "1.2", "1.2"],
+        "manejo_urbano_tolerancia_a_poda": [1.0, 1.0, 4.0],
+    })
+    res = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5})
+    assert "Bif Alta" in list(res["identificacao_especie_cientifico"])
+    assert "Bif Baixa Sem Poda" not in list(res["identificacao_especie_cientifico"])
+    assert "Bif Baixa Com Poda" in list(res["identificacao_especie_cientifico"])
+
+
+def test_rule_7_safety_thorns_toxicity_and_fruits():
+    """Regra 7: Exclusão estrita de espinhos, toxicidade alta e frutos > 50mm."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Com Espinhos", "Fruto Gigante", "Toxica", "Segura"],
+        "seguranca_presenca_de_espinhos_aculeos": [True, False, False, False],
+        "fruto_comprimento_do_fruto_mm": ["20", "130 a 250", "20", "25"],
+        "seguranca_alergenicidade_toxicidade": ["Baixa", "Baixa", "Alta", "Baixa"],
+    })
+    res = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5})
+    assert list(res["identificacao_especie_cientifico"]) == ["Segura"]
+
+
+def test_rule_8_drainage_near_manhole():
+    """Regra 8: Próximo a bueiros (< 5m), espécies caducifólias são descartadas."""
+    from src.species_selection.botanical_engine import classify_compliant_species_for_site
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Caduca", "Perene"],
+        "morfologia_tipo_de_folhagem": ["Caducifolia", "Perenifolia"],
+    })
+    # Perto de bueiro: descarta Caduca
+    res_perto = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5, "bueiro_proximo": True})
+    assert list(res_perto["identificacao_especie_cientifico"]) == ["Perene"]
+
+    # Longe de bueiro: mantém ambas
+    res_longe = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5, "bueiro_proximo": False})
+    assert len(res_longe) == 2
+

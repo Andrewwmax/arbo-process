@@ -111,28 +111,122 @@ def parse_pruning_tolerance(val: Any) -> float:
 
 
 
+def classify_compliant_species_for_site(
+    df_species: pd.DataFrame,
+    site_params: Dict[str, Any],
+) -> pd.DataFrame:
+    """
+    Classificador multicritério botânico que avalia integralmente as 8 regras
+    de compatibilidade silvicultural e de infraestrutura urbana:
+    1. Acessibilidade da calçada (L_c >= 1.50m - NBR 9050)
+    2. Conflito com fiação aérea (H_max <= 5.0m sob fiação)
+    3. Redes subterrâneas e raízes (elimina Superficial/Agressiva)
+    4. Gabarito de copa vs. largura da calçada (restringe copas amplas se L_c < 2.0m)
+    5. Diâmetro do tronco DAP vs. calçada (40cm para <2m; 60cm para 2-3m)
+    6. Altura da 1ª bifurcação (>= 1.80m para passagem livre de pedestres)
+    7. Segurança urbana (exclusão de espinhos, toxicidade alta e frutos > 50mm)
+    8. Drenagem pluvial (exclusão de caducifólias próximo a bueiros)
+    """
+    if df_species.empty:
+        return df_species
+
+    largura_calcada = float(site_params.get("largura_calcada_m", 2.5))
+
+    # 1. Regra 1: Acessibilidade Mínima da Calçada
+    if largura_calcada < MIN_SIDEWALK_WIDTH:
+        return pd.DataFrame(columns=df_species.columns)
+
+    # Parâmetros de contexto físico do sítio
+    fiacao = bool(
+        site_params.get("fiacao_presente", False)
+        or site_params.get("colisao_fiacao", 1) == 0
+        or float(site_params.get("d_re", 99.0)) < 1.5
+    )
+    tubulacao = bool(
+        site_params.get("tubulacao_proxima", False)
+        or site_params.get("colisao_tubulacao", 1) == 0
+        or site_params.get("colisao_gas", 1) == 0
+        or float(site_params.get("d_tubulacao", 99.0)) < 2.0
+    )
+    bueiro = bool(
+        site_params.get("bueiro_proximo", False)
+        or float(site_params.get("d_bueiro", 99.0)) < 5.0
+    )
+
+    keep_indices = []
+
+    for idx, row in df_species.iterrows():
+        # 2. Regra 2: Conflito com Fiação Aérea
+        if fiacao:
+            h_max = parse_tree_height_m(row.get("dimensoes_altura_maxima_comum_m"))
+            if h_max is not None and h_max > MAX_TREE_HEIGHT_UNDER_WIRING:
+                continue
+
+        # 3. Regra 3: Redes Subterrâneas e Agressividade Radicular
+        if tubulacao and "infraestrutura_tipo_de_raiz" in row:
+            tipo_raiz = str(row.get("infraestrutura_tipo_de_raiz", "")).strip()
+            if tipo_raiz and tipo_raiz not in VALID_ROOT_TYPES:
+                continue
+
+        # 4. Regra 4: Gabarito e Formato da Copa
+        if "morfologia_formato_da_copa" in row and pd.notna(row.get("morfologia_formato_da_copa")):
+            formato_copa = str(row.get("morfologia_formato_da_copa", "")).strip().lower()
+            if largura_calcada < 2.0:
+                copas_largas = ["umbeliforme", "arredondada", "globosa", "larga"]
+                if any(c in formato_copa for c in copas_largas):
+                    continue
+
+        # 5. Regra 5: Diâmetro Máximo do Tronco (DAP)
+        if "dimensoes_dap_maximo_diametro_cm" in row:
+            dap = parse_dap_cm(row.get("dimensoes_dap_maximo_diametro_cm"))
+            if dap is not None:
+                if largura_calcada < 2.0 and dap > 40.0:
+                    continue
+                elif 2.0 <= largura_calcada < 3.0 and dap > 60.0:
+                    continue
+
+        # 6. Regra 6: Altura da 1ª Bifurcação (Passagem Livre de Pedestres)
+        if "infraestrutura_altura_da_primeira_bifurcacao_m" in row:
+            bifurc = parse_bifurcation_height_m(row.get("infraestrutura_altura_da_primeira_bifurcacao_m"))
+            if bifurc is not None and bifurc < 1.80:
+                poda = parse_pruning_tolerance(row.get("manejo_urbano_tolerancia_a_poda"))
+                if poda < 3.0:
+                    continue
+
+        # 7. Regra 7: Segurança Urbana (Espinhos, Toxicidade, Frutos)
+        if "seguranca_presenca_de_espinhos_aculeos" in row:
+            if parse_boolean_flag(row.get("seguranca_presenca_de_espinhos_aculeos")):
+                continue
+        if "seguranca_alergenicidade_toxicidade" in row:
+            tox = str(row.get("seguranca_alergenicidade_toxicidade", "")).strip().lower()
+            if tox == EXCLUDED_TOXICITY.lower() or tox == "alta":
+                continue
+        if "fruto_comprimento_do_fruto_mm" in row:
+            fruto_mm = parse_fruit_length_mm(row.get("fruto_comprimento_do_fruto_mm"))
+            if fruto_mm is not None and fruto_mm > 50.0:
+                continue
+
+        # 8. Regra 8: Drenagem e Bueiros Pluviais
+        if bueiro and "morfologia_tipo_de_folhagem" in row:
+            folhagem = str(row.get("morfologia_tipo_de_folhagem", "")).strip().lower()
+            if (
+                EXCLUDED_FOLIAGE_NEAR_DRAIN.lower() in folhagem
+                or "caducifolia" in folhagem
+                or "caducifólia" in folhagem
+            ):
+                continue
+
+        keep_indices.append(idx)
+
+    return df_species.loc[keep_indices].copy()
+
+
 def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any]) -> pd.DataFrame:
     """
     Aplica as regras de associação lógica para selecionar espécies aptas a um local específico.
+    Mantido para total retrocompatibilidade, delegando ao classificador multicritério.
     """
-    filtered = df_species.copy()
-    
-    if site_params.get("largura_calcada_m", 0.0) < MIN_SIDEWALK_WIDTH:
-        return pd.DataFrame(columns=df_species.columns)
-        
-    if site_params.get("fiacao_presente", False):
-        filtered = filtered[filtered["dimensoes_altura_maxima_comum_m"] <= MAX_TREE_HEIGHT_UNDER_WIRING]
-        
-    if site_params.get("tubulacao_proxima", False):
-        filtered = filtered[filtered["infraestrutura_tipo_de_raiz"].isin(VALID_ROOT_TYPES)]
-        
-    if "seguranca_alergenicidade_toxicidade" in filtered.columns:
-        filtered = filtered[filtered["seguranca_alergenicidade_toxicidade"] != EXCLUDED_TOXICITY]
-        
-    if site_params.get("bueiro_proximo", False):
-        filtered = filtered[filtered["morfologia_tipo_de_folhagem"] != EXCLUDED_FOLIAGE_NEAR_DRAIN]
-        
-    return filtered
+    return classify_compliant_species_for_site(df_species, site_params)
 
 
 def rank_species(df_species: pd.DataFrame) -> pd.DataFrame:
