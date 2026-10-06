@@ -292,8 +292,65 @@ def test_export_decision_matrix_map(tmp_path):
 
     assert Path(res).exists()
     assert Path(res).stat().st_size > 0
+def test_export_species_selection_map(tmp_path):
+    """Testa a geração da prancha cartográfica da Etapa 5 com Top 5 espécies e Outras espécies."""
+    from shapely.geometry import Polygon
+    from src.visualization.map_exporter import export_species_selection_map
+    from src.visualization.map_styles import SPECIES_TOP5_COLORS, SPECIES_OTHER_COLOR
+
+    assert len(SPECIES_TOP5_COLORS) == 5
+    assert SPECIES_OTHER_COLOR == "#78909C"
+
+    especies_gpkg = tmp_path / "especies_selecionadas_teste.gpkg"
+    out_png = tmp_path / "teste_etapa5_especies.png"
+
+    # Criar camada com 7 espécies diferentes para acionar o agrupamento Top 5 + Outras
+    species_names = [f"Espécie Nativa {i}" for i in range(1, 8)]
+    pts = [Point(365000 + i * 10, 7920000 + i * 10) for i in range(len(species_names))]
+
+    gdf = gpd.GeoDataFrame(
+        {
+            "cova_id": list(range(1, 8)),
+            "me_p": [80.0] * 7,
+            "especie_recomendada": species_names,
+            "nome_popular": species_names,
+            "nome_cientifico": [f"Species {i}" for i in range(1, 8)],
+            "porte_recomendado": ["Médio"] * 7,
+            "qtd_especies_aptas": [5] * 7,
+            "lista_especies_aptas": ["; ".join(species_names)] * 7,
+            "especie_opcao_1": species_names,
+            "especie_opcao_2": [None] * 7,
+            "especie_opcao_3": [None] * 7,
+            "especie_opcao_4": [None] * 7,
+            "especie_opcao_5": [None] * 7,
+        },
+        geometry=pts,
+        crs="EPSG:31984",
+    )
+    gdf.to_file(especies_gpkg, driver="GPKG", layer="covas_especies_recomendadas")
+
+    bairro_poly = Polygon([
+        (364950, 7919950),
+        (365150, 7919950),
+        (365150, 7920150),
+        (364950, 7920150),
+        (364950, 7919950),
+    ])
+    bg_bairro = gpd.GeoDataFrame(geometry=[bairro_poly], crs="EPSG:31984")
+
+    res = export_species_selection_map(
+        especies_gpkg_path=especies_gpkg,
+        output_png_path=out_png,
+        title="Etapa 5: Espécies Arbóreas Nativas Recomendadas — TESTE",
+        municipio_slug="teste",
+        bg_bairro_gdf=bg_bairro,
+    )
+
+    assert Path(res).exists()
+    assert Path(res).stat().st_size > 0
     assert out_png.with_suffix(".pdf").exists()
     assert out_png.with_suffix(".svg").exists()
+
 
 
 

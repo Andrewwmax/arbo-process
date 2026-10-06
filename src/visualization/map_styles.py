@@ -5,7 +5,7 @@ Centraliza todas as configurações visuais, paletas de cores, parâmetros de pl
 DPI, tamanhos de marcadores, zorders e layout de mapas exportados em PNG, PDF e SVG.
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 # Configurações de Renderização Geral e Layout
 MAP_RENDER_CONFIG: Dict[str, Any] = {
@@ -59,6 +59,16 @@ COLOR_PALETTES: Dict[str, str] = {
     "spatial_metric": "viridis",     # Viridis contínuo para nota ME_p (0 a 100)
     "species_qualitative": "tab20",  # Paleta categórica para espécies nativas
 }
+
+# Paleta Fixa Determinística para o Top 5 de Espécies Recomendadas (Etapa 5)
+SPECIES_TOP5_COLORS: List[str] = [
+    "#2E7D32",  # Verde floresta (Top 1)
+    "#1565C0",  # Azul royal (Top 2)
+    "#E65100",  # Laranja âmbar (Top 3)
+    "#6A1B9A",  # Roxo profundo (Top 4)
+    "#00838F",  # Ciano escuro / Teal (Top 5)
+]
+SPECIES_OTHER_COLOR: str = "#78909C"  # Cinza-ardósia neutro para demais espécies recomendadas
 
 # Paleta Canônica Fixa de Infraestrutura e Restrições (Etapa 4)
 INFRASTRUCTURE_COLORS: Dict[str, str] = {

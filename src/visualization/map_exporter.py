@@ -28,6 +28,8 @@ from src.visualization.map_styles import (
     CRS_FOOTER_STRING,
     OUTPUT_FORMATS,
     ZORDER,
+    SPECIES_TOP5_COLORS,
+    SPECIES_OTHER_COLOR,
 )
 from src.visualization.carto_elements import (
     adicionar_neatline,
@@ -874,6 +876,219 @@ def export_decision_matrix_map(
     return salvar_figura(fig, output_path)
 
 
+def export_species_selection_map(
+    especies_gpkg_path: Union[Path, str],
+    output_png_path: Union[Path, str],
+    title: str,
+    municipio_slug: Optional[str] = None,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
+    bg_calcada_gdf: Optional[gpd.GeoDataFrame] = None,
+    note: Optional[str] = None,
+) -> str:
+    """
+    Renderiza a prancha cartográfica da Etapa 5 (Seleção e Mapeamento de Espécies Nativas Recomendadas).
+    - Mapeia individualmente as 5 espécies nativas mais recorrentes com cores fixas e de alto contraste.
+    - Agrupa as demais espécies recomendadas sob 'Outras espécies nativas recomendadas' (#78909C).
+    - Plota o limite territorial do bairro (z=2), alinhamento de calçadas (z=3) e covas por espécie (z=6).
+    - Monta legenda com as espécies recomendadas e suas contagens amostrais.
+    """
+    especies_path = Path(especies_gpkg_path)
+    output_path = Path(output_png_path)
+
+    if not especies_path.exists():
+        logger.warning(
+            f"[image_exporter] Arquivo de espécies não encontrado: {especies_path}"
+        )
+        return ""
+
+    try:
+        available_layers = [lt[0] for lt in pyogrio.list_layers(especies_path)]
+    except Exception as e:
+        logger.warning(f"[image_exporter] Erro ao listar camadas de {especies_path}: {e}")
+        available_layers = []
+
+    layer_to_read = (
+        "covas_especies_recomendadas"
+        if "covas_especies_recomendadas" in available_layers
+        else (available_layers[0] if available_layers else None)
+    )
+    if not layer_to_read:
+        logger.warning(f"[image_exporter] Nenhuma camada encontrada em {especies_path}")
+        return ""
+
+    gdf = gpd.read_file(especies_path, layer=layer_to_read).to_crs(DEFAULT_CRS)
+    if gdf.empty:
+        logger.warning(f"[image_exporter] Camada '{layer_to_read}' vazia em {especies_path}")
+        return ""
+
+    fig, ax = configurar_figura()
+
+    # Determinar limites geográficos da prancha
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        bounds = tuple(bg_bairro_gdf.total_bounds)
+    elif not gdf.empty:
+        bounds = tuple(gdf.total_bounds)
+    else:
+        bounds = (0.0, 0.0, 100.0, 100.0)
+
+    # 1. Limite do Bairro (z=2)
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        b_style = VECTOR_STYLES["bairro_boundary"]
+        bg_bairro_gdf.plot(
+            ax=ax,
+            edgecolor=b_style["edgecolor"],
+            facecolor="#fafafa",
+            linewidth=b_style["linewidth"],
+            linestyle=b_style["linestyle"],
+            alpha=b_style["alpha"],
+            zorder=2,
+        )
+
+    # 2. Malha de Calçadas (z=3)
+    if bg_calcada_gdf is not None and not bg_calcada_gdf.empty:
+        bg_calcada_gdf.plot(
+            ax=ax,
+            color=VECTOR_STYLES["sidewalk"]["color"],
+            linewidth=VECTOR_STYLES["sidewalk"]["linewidth"],
+            alpha=0.6,
+            zorder=3,
+        )
+
+    # 3. Determinar coluna de espécie recomendada
+    sp_col = "especie_recomendada"
+    if sp_col not in gdf.columns or gdf[sp_col].dropna().empty:
+        if "nome_popular" in gdf.columns and not gdf["nome_popular"].dropna().empty:
+            sp_col = "nome_popular"
+        elif "especie_ideal" in gdf.columns:
+            sp_col = "especie_ideal"
+
+    # Filtrar apenas pontos com espécie recomendada atribuída
+    valid_points = gdf[gdf[sp_col].notna() & (gdf[sp_col].astype(str).str.strip() != "")].copy()
+    if valid_points.empty:
+        valid_points = gdf.copy()
+
+    # Contagem de recorrência e extração do Top 5
+    counts = valid_points[sp_col].value_counts()
+    top5_species = list(counts.head(5).index)
+
+    def assign_category(val):
+        if val in top5_species:
+            return val
+        return "Outras espécies nativas recomendadas"
+
+    valid_points["categoria_plot"] = valid_points[sp_col].apply(assign_category)
+
+    # Mapeamento determinístico de cores
+    species_color_map = {}
+    for i, sp in enumerate(top5_species):
+        species_color_map[sp] = SPECIES_TOP5_COLORS[i % len(SPECIES_TOP5_COLORS)]
+    species_color_map["Outras espécies nativas recomendadas"] = SPECIES_OTHER_COLOR
+
+    legend_handles = []
+
+    # 4. Plotagem dos pontos e construção da legenda (z=6)
+    for sp in top5_species:
+        subset = valid_points[valid_points["categoria_plot"] == sp]
+        if not subset.empty:
+            color = species_color_map[sp]
+            subset.plot(
+                ax=ax,
+                color=color,
+                edgecolor="#1b1b1b",
+                linewidth=0.5,
+                markersize=VECTOR_STYLES["vacant_centroid"]["markersize"] + 6,
+                alpha=0.9,
+                zorder=6,
+            )
+            count = len(subset)
+            legend_handles.append(
+                plt.Line2D(
+                    [0],
+                    [0],
+                    marker="o",
+                    color="w",
+                    markerfacecolor=color,
+                    markeredgecolor="#1b1b1b",
+                    markersize=7.5,
+                    label=f"{sp} (n={count})",
+                )
+            )
+
+    others_subset = valid_points[
+        valid_points["categoria_plot"] == "Outras espécies nativas recomendadas"
+    ]
+    if not others_subset.empty:
+        others_subset.plot(
+            ax=ax,
+            color=SPECIES_OTHER_COLOR,
+            edgecolor="#1b1b1b",
+            linewidth=0.5,
+            markersize=VECTOR_STYLES["vacant_centroid"]["markersize"] + 6,
+            alpha=0.9,
+            zorder=6,
+        )
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=SPECIES_OTHER_COLOR,
+                markeredgecolor="#1b1b1b",
+                markersize=7.5,
+                label=f"Outras espécies nativas (n={len(others_subset)})",
+            )
+        )
+
+    # Bloco: Contexto Territorial
+    if bg_calcada_gdf is not None and not bg_calcada_gdf.empty:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=VECTOR_STYLES["sidewalk"]["color"],
+                lw=1.5,
+                label="Alinhamento de Calçada",
+            )
+        )
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        b_style = VECTOR_STYLES["bairro_boundary"]
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=b_style["edgecolor"],
+                lw=b_style["linewidth"],
+                linestyle=b_style["linestyle"],
+                label="Limite do Bairro",
+            )
+        )
+
+    if legend_handles:
+        leg = ax.legend(
+            handles=legend_handles,
+            loc="lower right",
+            title="Espécies Recomendadas",
+            facecolor="#ffffff",
+            edgecolor="#cccccc",
+            framealpha=0.95,
+            fontsize=7.5,
+            title_fontsize=8.5,
+        )
+        leg.set_zorder(ZORDER["legend"])
+
+    adicionar_escala(ax)
+    adicionar_rosa_dos_ventos(ax)
+
+    if municipio_slug:
+        adicionar_minimapa_contexto(fig, ax, municipio_slug, bounds)
+
+    formatar_eixos(ax, bounds, title)
+    adicionar_rodape_cartografico(fig, params_note=note)
+
+    return salvar_figura(fig, output_path)
+
+
 def export_all_pipeline_stage_maps(
     municipio_slug: str,
     export_enabled: bool = True,
@@ -1097,17 +1312,15 @@ def export_all_pipeline_stage_maps(
             / f"especies_selecionadas_{municipio_slug}.gpkg"
         )
     if especies_gpkg.exists():
-        gdf = gpd.read_file(especies_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa5_{idx_l}_especies_selecionadas.png"
-        res_map = export_vector_gdf_to_image(
-            gdf,
-            out_png,
-            f"Etapa 5: Espécies Arbóreas Nativas Recomendadas ({spec_idx}) — {municipio_slug.upper()}",
-            column="nome_popular" if "nome_popular" in gdf.columns else None,
-            cmap=COLOR_PALETTES["species_qualitative"],
-            note=params_note,
+        res_map = export_species_selection_map(
+            especies_gpkg_path=especies_gpkg,
+            output_png_path=out_png,
+            title=f"Etapa 5: Espécies Arbóreas Nativas Recomendadas ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
             bg_bairro_gdf=bg_bairro_gdf,
+            bg_calcada_gdf=bg_calcada_gdf,
+            note=params_note,
         )
         rendered_images[f"etapa5_{idx_l}_especies_selecionadas"] = res_map
         rendered_images["etapa5_especies_selecionadas"] = res_map
@@ -1197,7 +1410,7 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "file_pattern": "especies_selecionadas_{slug}_{idx}.gpkg",
         "fallback_pattern": "especies_selecionadas_{slug}.gpkg",
         "type": "vector",
-        "column": "especie_ideal",
+        "column": "especie_recomendada",
         "cmap": COLOR_PALETTES["species_qualitative"],
         "shared_colorbar": False,
         "cbar_label": "Espécies Recomendadas",
@@ -1343,7 +1556,7 @@ def export_comparative_multiarea_map(
                     if not gdf.empty:
                         col = cfg.get("column")
                         if col and col not in gdf.columns:
-                            fallback_cols = ["nome_popular", "especie_ideal", "me_p"]
+                            fallback_cols = ["especie_recomendada", "nome_popular", "especie_ideal", "me_p"]
                             for fc in fallback_cols:
                                 if fc in gdf.columns:
                                     col = fc
