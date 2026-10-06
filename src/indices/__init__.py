@@ -28,6 +28,7 @@ from src.indices.normalization import (
 )
 from src.indices.pipeline import (
     VegetationIndicesPipeline,
+    calculate_index_from_fused_raster,
     extract_city_and_date,
     find_multitemporal_images,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "export_index_geotiff",
     "render_comparative_figure",
     "VegetationIndicesPipeline",
+    "calculate_index_from_fused_raster",
     "extract_city_and_date",
     "find_multitemporal_images",
 ]

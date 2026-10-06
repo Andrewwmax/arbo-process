@@ -249,3 +249,61 @@ class VegetationIndicesPipeline:
         logger.info(f"Relatório estatístico CSV consolidado gravado em: {csv_out}")
 
         return consolidated_df
+
+
+def calculate_index_from_fused_raster(
+    fused_tif: Path | str,
+    index_name: str,
+    output_tif: Path | str,
+    red_band: int = 3,
+    nir_band: int = 4,
+) -> Path:
+    """
+    Calcula um índice de vegetação diretamente a partir de um raster GeoTIFF de 4 bandas
+    (RGB+NIR fundido com pancromática e recortado pela AOI), utilizando a classe Indice.
+
+    Salva um GeoTIFF monobanda Float32 com compressão LZW, preservando CRS e transform espacial.
+    """
+    fused_path = Path(fused_tif)
+    if not fused_path.exists():
+        raise FileNotFoundError(f"Arquivo raster fundido não encontrado: {fused_path}")
+
+    idx_key = index_name.upper().strip()
+    from src.indices.spectral import INDICES_REGISTRADOS
+
+    if idx_key not in INDICES_REGISTRADOS:
+        raise ValueError(
+            f"Índice '{index_name}' não suportado. Escolhas válidas: {list(INDICES_REGISTRADOS.keys())}"
+        )
+
+    with rasterio.open(fused_path) as src:
+        if src.count < max(red_band, nir_band):
+            raise ValueError(
+                f"A imagem {fused_path.name} possui apenas {src.count} bandas, "
+                f"mas são necessárias as bandas {red_band} (Red) e {nir_band} (NIR)."
+            )
+
+        red = src.read(red_band).astype(np.float32)
+        nir = src.read(nir_band).astype(np.float32)
+        profile = src.profile.copy()
+
+    calculator = INDICES_REGISTRADOS[idx_key]()
+    index_array = calculator.processar(red, nir)
+
+    output_path = Path(output_tif)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    profile.update(
+        dtype=rasterio.float32,
+        count=1,
+        nodata=calculator.NODATA_VALUE,
+        compress="lzw",
+    )
+
+    with rasterio.open(output_path, "w", **profile) as dst:
+        dst.write(index_array, 1)
+
+    logger.info(
+        f"Índice {idx_key} gerado com sucesso a partir de {fused_path.name} -> {output_path}"
+    )
+    return output_path
