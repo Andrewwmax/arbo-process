@@ -158,6 +158,13 @@ KEYWORDS_ESGOTO: List[str] = _parse_list(
 KEYWORDS_AGUA: List[str] = _parse_list(
     get_env("ARBO_KEYWORDS_AGUA", "agua/agua_real.gpkg,agua/*.gpkg,agua,água", str)
 )
+KEYWORDS_GAS: List[str] = _parse_list(
+    get_env(
+        "ARBO_KEYWORDS_GAS",
+        "ruas/*Gas*.gpkg,*Gas*.gpkg,*gas*.gpkg,gas,gás",
+        str,
+    )
+)
 KEYWORDS_BUEIRO: List[str] = _parse_list(
     get_env("ARBO_KEYWORDS_BUEIRO", "bueiro/bueiro_real.gpkg,bueiro/*.gpkg,bueiro,drenagem", str)
 )
@@ -244,6 +251,7 @@ LIMIAR_IDEAL_FIACAO: float = get_env("ARBO_LIMIAR_IDEAL_FIACAO", 3.0, float)
 BUFFER_POSTE_M: float = get_env("ARBO_BUFFER_POSTE", 1.5, float)
 BUFFER_FIACAO_M: float = get_env("ARBO_BUFFER_FIACAO", 1.5, float)
 BUFFER_TUBULACAO_M: float = get_env("ARBO_BUFFER_TUBULACAO", 1.0, float)
+BUFFER_GAS_M: float = get_env("ARBO_BUFFER_GAS", 3.0, float)
 BUFFER_BUEIRO_M: float = get_env("ARBO_BUFFER_BUEIRO", 5.0, float)
 
 # ------------------------------------------------------------------------------

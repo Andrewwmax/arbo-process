@@ -75,9 +75,9 @@ T5
 **Depends on**: None
 **Requirement**: INFRA-01
 **Done when**:
-- [ ] `BUFFER_GAS_M = 3.0` e `KEYWORDS_GAS` disponíveis em `src/config.py`.
-- [ ] `resolve_municipality_data_paths` localiza `Linhares - Subterraneo Gas.gpkg`.
-- [ ] Testes unitários de resolução aprovados.
+- [x] `BUFFER_GAS_M = 3.0` e `KEYWORDS_GAS` disponíveis em `src/config.py`.
+- [x] `resolve_municipality_data_paths` localiza `Linhares - Subterraneo Gas.gpkg`.
+- [x] Testes unitários de resolução aprovados.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(config): adicionar suporte a camada de gas subterraneo com buffer de 3.0m`

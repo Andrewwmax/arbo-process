@@ -43,6 +43,7 @@ from src.config import (
     KEYWORDS_TENSAO_MT,
     KEYWORDS_ESGOTO,
     KEYWORDS_AGUA,
+    KEYWORDS_GAS,
     KEYWORDS_BUEIRO,
     KEYWORDS_BAIRRO,
     KEYWORDS_ESPECIES,
@@ -67,6 +68,7 @@ from src.config import (
     BUFFER_POSTE_M,
     BUFFER_FIACAO_M,
     BUFFER_TUBULACAO_M,
+    BUFFER_GAS_M,
     BUFFER_BUEIRO_M,
     EXPORT_MAP_IMAGES,
     EXPORT_COMPARATIVES,
@@ -180,6 +182,7 @@ def resolve_municipality_data_paths(
     tensao_mt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_MT)
     esgoto_gpkg = find_matching_file(location_dir, KEYWORDS_ESGOTO)
     agua_gpkg = find_matching_file(location_dir, KEYWORDS_AGUA)
+    gas_gpkg = find_matching_file(location_dir, KEYWORDS_GAS)
     bueiro_gpkg = find_matching_file(location_dir, KEYWORDS_BUEIRO)
     bairro_gpkg = find_matching_file(location_dir, KEYWORDS_BAIRRO)
 
@@ -205,6 +208,7 @@ def resolve_municipality_data_paths(
         "tensao_mt_gpkg": tensao_mt_gpkg,
         "esgoto_gpkg": esgoto_gpkg,
         "agua_gpkg": agua_gpkg,
+        "gas_gpkg": gas_gpkg,
         "bueiro_gpkg": bueiro_gpkg,
         "bairro_gpkg": bairro_gpkg,
         "species_csv": species_csv if species_csv and species_csv.exists() else None,
@@ -239,6 +243,7 @@ def run_pipeline(
     buffer_poste: float = BUFFER_POSTE_M,
     buffer_fiacao: float = BUFFER_FIACAO_M,
     buffer_tubulacao: float = BUFFER_TUBULACAO_M,
+    buffer_gas: float = BUFFER_GAS_M,
     buffer_bueiro: float = BUFFER_BUEIRO_M,
     export_maps: bool = EXPORT_MAP_IMAGES,
     export_comparatives: bool = EXPORT_COMPARATIVES,
@@ -744,6 +749,12 @@ if __name__ == "__main__":
         help=f"Raio do buffer de exclusão de tubulações em metros (padrão {BUFFER_TUBULACAO_M}m)",
     )
     parser.add_argument(
+        "--buffer-gas",
+        type=float,
+        default=BUFFER_GAS_M,
+        help=f"Raio do buffer de exclusão de gás subterrâneo em metros (padrão {BUFFER_GAS_M}m)",
+    )
+    parser.add_argument(
         "--buffer-bueiro",
         type=float,
         default=BUFFER_BUEIRO_M,
@@ -797,6 +808,7 @@ if __name__ == "__main__":
         buffer_poste=args.buffer_poste,
         buffer_fiacao=args.buffer_fiacao,
         buffer_tubulacao=args.buffer_tubulacao,
+        buffer_gas=args.buffer_gas,
         buffer_bueiro=args.buffer_bueiro,
         export_maps=args.export_maps,
         export_comparatives=args.export_comparatives,

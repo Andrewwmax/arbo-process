@@ -132,3 +132,35 @@ def test_resolve_fused_raster_path(tmp_path):
     )
     assert paths_custom["fused_raster_tif"] == custom_fused
 
+
+def test_resolve_gas_gpkg(tmp_path):
+    from src.config import BUFFER_GAS_M
+
+    assert BUFFER_GAS_M == 3.0
+
+    loc_dir = tmp_path / "linhares_shell"
+    loc_dir.mkdir()
+    ruas_dir = loc_dir / "ruas"
+    ruas_dir.mkdir()
+    gas_file = ruas_dir / "Linhares - Subterraneo Gas.gpkg"
+    gas_file.touch()
+    (loc_dir / "calcada.gpkg").touch()
+    (loc_dir / "linhares_especies.csv").touch()
+
+    paths = resolve_municipality_data_paths(
+        base_dir=tmp_path,
+        municipio_slug="linhares_shell",
+    )
+    assert paths["gas_gpkg"] == gas_file
+
+    # Sem arquivo de gás em outro local
+    other_dir = tmp_path / "colatina_saosilvano"
+    other_dir.mkdir()
+    (other_dir / "calcada.gpkg").touch()
+    (other_dir / "colatina_especies.csv").touch()
+    paths_other = resolve_municipality_data_paths(
+        base_dir=tmp_path,
+        municipio_slug="colatina_saosilvano",
+    )
+    assert paths_other["gas_gpkg"] is None
+
