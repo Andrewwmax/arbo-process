@@ -6,14 +6,14 @@ para artigos científicos, relatórios técnicos e apresentações.
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple, Literal, List
+from typing import Optional, Dict, Any, Tuple, Literal, List, Union
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
 from rasterio.plot import show
 
-from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR
+from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR, DEFAULT_CRS
 from src.indices.base import get_registered_index
 from src.logs.the_logger import get_app_logger
 from src.visualization.map_styles import (
@@ -60,8 +60,9 @@ def plotar_raster(
     spectral_index: Optional[str] = None,
     red_band: int = 3,
     nir_band: int = 4,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> Tuple[np.ndarray, Tuple[float, float, float, float]]:
-    """Lê e plota uma camada raster GeoTIFF no eixo principal."""
+    """Lê e plota uma camada raster GeoTIFF no eixo principal, com contorno opcional do bairro."""
     with rasterio.open(raster_path) as src:
         if src.count >= max(red_band, nir_band) and spectral_index:
             red = src.read(red_band)
@@ -84,6 +85,38 @@ def plotar_raster(
             extent=[bounds[0], bounds[2], bounds[1], bounds[3]],
             zorder=ZORDER["raster"],
         )
+
+        if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+            bairro_style = VECTOR_STYLES["bairro_boundary"]
+            bg_bairro_gdf.plot(
+                ax=ax,
+                color=bairro_style["facecolor"],
+                edgecolor=bairro_style["edgecolor"],
+                linewidth=bairro_style["linewidth"],
+                linestyle=bairro_style["linestyle"],
+                alpha=bairro_style["alpha"],
+                zorder=bairro_style["zorder"],
+            )
+            leg_handle = [
+                plt.Line2D(
+                    [0],
+                    [0],
+                    color=bairro_style["edgecolor"],
+                    lw=bairro_style["linewidth"],
+                    linestyle=bairro_style["linestyle"],
+                    label=bairro_style["label"],
+                )
+            ]
+            leg = ax.legend(
+                handles=leg_handle,
+                loc="lower right",
+                facecolor="#ffffff",
+                edgecolor="#cccccc",
+                framealpha=0.95,
+                fontsize=9,
+            )
+            leg.set_zorder(ZORDER["legend"])
+
         return im, bounds
 
 
@@ -95,8 +128,21 @@ def plotar_vetores(
     cmap: str = "viridis",
     cbar_label: str = "Métrica Espacial (ME_p 0 a 100)",
     bg_gdf: Optional[gpd.GeoDataFrame] = None,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> Tuple[float, float, float, float]:
-    """Plota camadas vetoriais e gerencia barras de cores (para numéricos) e legendas (para categóricos/camadas)."""
+    """Plota camadas vetoriais e gerencia barras de cores e legendas com contorno opcional do bairro."""
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        bairro_style = VECTOR_STYLES["bairro_boundary"]
+        bg_bairro_gdf.plot(
+            ax=ax,
+            color=bairro_style["facecolor"],
+            edgecolor=bairro_style["edgecolor"],
+            linewidth=bairro_style["linewidth"],
+            linestyle=bairro_style["linestyle"],
+            alpha=bairro_style["alpha"],
+            zorder=bairro_style["zorder"],
+        )
+
     if bg_gdf is not None and not bg_gdf.empty:
         bg_gdf.plot(
             ax=ax,
@@ -138,6 +184,29 @@ def plotar_vetores(
                 cbar.set_label(cbar_label, fontsize=10, labelpad=8)
                 cbar.ax.tick_params(labelsize=9)
 
+                # Se houver contorno do bairro, adiciona legenda para identificá-lo
+                if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+                    bairro_style = VECTOR_STYLES["bairro_boundary"]
+                    leg_elements = [
+                        plt.Line2D(
+                            [0],
+                            [0],
+                            color=bairro_style["edgecolor"],
+                            lw=bairro_style["linewidth"],
+                            linestyle=bairro_style["linestyle"],
+                            label=bairro_style["label"],
+                        )
+                    ]
+                    leg = ax.legend(
+                        handles=leg_elements,
+                        loc="lower right",
+                        facecolor="#ffffff",
+                        edgecolor="#cccccc",
+                        framealpha=0.95,
+                        fontsize=9,
+                    )
+                    leg.set_zorder(ZORDER["legend"])
+
             else:
                 # Coluna categórica (ex: nome da espécie)
                 gdf.plot(
@@ -169,7 +238,20 @@ def plotar_vetores(
             )
 
             # Legenda manual de elementos das camadas vetoriais
-            legend_elements = [
+            legend_elements = []
+            if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+                bairro_style = VECTOR_STYLES["bairro_boundary"]
+                legend_elements.append(
+                    plt.Line2D(
+                        [0],
+                        [0],
+                        color=bairro_style["edgecolor"],
+                        lw=bairro_style["linewidth"],
+                        linestyle=bairro_style["linestyle"],
+                        label=bairro_style["label"],
+                    )
+                )
+            legend_elements.extend([
                 plt.Line2D(
                     [0],
                     [0],
@@ -186,7 +268,7 @@ def plotar_vetores(
                     markerfacecolor=VECTOR_STYLES["vacant_centroid"]["color"],
                     markersize=8,
                 ),
-            ]
+            ])
             leg = ax.legend(
                 handles=legend_elements,
                 loc="lower right",
@@ -197,7 +279,9 @@ def plotar_vetores(
             )
             leg.set_zorder(ZORDER["legend"])
 
-    bounds = tuple(gdf.total_bounds) if not gdf.empty else (0, 0, 100, 100)
+    bounds = tuple(gdf.total_bounds) if not gdf.empty else (
+        tuple(bg_bairro_gdf.total_bounds) if bg_bairro_gdf is not None and not bg_bairro_gdf.empty else (0, 0, 100, 100)
+    )
     return bounds
 
 
@@ -286,6 +370,7 @@ def export_vector_gdf_to_image(
     cbar_label: str = "Métrica Espacial (ME_p 0 a 100)",
     legend: bool = True,
     bg_gdf: Optional[gpd.GeoDataFrame] = None,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
     note: Optional[str] = None,
     municipio_slug: Optional[str] = None,
 ) -> str:
@@ -294,7 +379,14 @@ def export_vector_gdf_to_image(
     """
     fig, ax = configurar_figura()
     bounds = plotar_vetores(
-        ax, fig, gdf, column=column, cmap=cmap, cbar_label=cbar_label, bg_gdf=bg_gdf
+        ax,
+        fig,
+        gdf,
+        column=column,
+        cmap=cmap,
+        cbar_label=cbar_label,
+        bg_gdf=bg_gdf,
+        bg_bairro_gdf=bg_bairro_gdf,
     )
 
     adicionar_escala(ax)
@@ -319,9 +411,10 @@ def export_raster_to_image(
     cbar_label: str = "Valor",
     municipio_slug: Optional[str] = None,
     spectral_index: Optional[str] = None,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> str:
     """
-    Renderiza um raster GeoTIFF como mapa cartográfico PNG/PDF/SVG.
+    Renderiza um raster GeoTIFF como mapa cartográfico PNG/PDF/SVG com contorno de bairro opcional.
     """
     if not raster_path.exists():
         logger.warning(
@@ -331,7 +424,13 @@ def export_raster_to_image(
 
     fig, ax = configurar_figura()
     im, bounds = plotar_raster(
-        ax, raster_path, cmap=cmap, vmin=vmin, vmax=vmax, spectral_index=spectral_index
+        ax,
+        raster_path,
+        cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
+        spectral_index=spectral_index,
+        bg_bairro_gdf=bg_bairro_gdf,
     )
 
     adicionar_colorbar(fig, ax, im, cbar_label)
@@ -352,6 +451,7 @@ def export_all_pipeline_stage_maps(
     export_enabled: bool = True,
     pipeline_params: Optional[Dict[str, Any]] = None,
     export_comparatives: bool = False,
+    bairro_gpkg_path: Optional[Union[str, Path]] = None,
 ) -> Dict[str, str]:
     """
     Varre os artefatos gerados em 02_Outputs_Produtos/ e exporta os mapas em PNG (300 DPI), PDF e SVG.
@@ -370,6 +470,24 @@ def export_all_pipeline_stage_maps(
         params_note = "Parâmetros da Simulação: " + " \n ".join(
             f"{k}: {v}" for k, v in pipeline_params.items()
         )
+
+    # Carrega contorno do bairro para plano de fundo se disponível
+    bg_bairro_gdf = None
+    resolved_bairro_path = (
+        bairro_gpkg_path
+        or (pipeline_params.get("bairro_gpkg_path") if pipeline_params else None)
+        or (pipeline_params.get("bairro_gpkg") if pipeline_params else None)
+    )
+    if resolved_bairro_path:
+        b_p = Path(resolved_bairro_path)
+        if b_p.exists():
+            try:
+                bg_bairro_gdf = gpd.read_file(b_p).to_crs(DEFAULT_CRS)
+                logger.debug(f"[image_exporter] Contorno do bairro carregado para fundo: {b_p.name}")
+            except Exception as e:
+                logger.warning(
+                    f"[image_exporter] Falha ao carregar vetor do bairro ({b_p}): {e}"
+                )
 
     spec_idx = (
         pipeline_params.get("spectral_index") if pipeline_params else None
@@ -399,6 +517,7 @@ def export_all_pipeline_stage_maps(
             cbar_label=f"Índice {spec_idx}",
             municipio_slug=municipio_slug,
             spectral_index=spec_idx,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
 
     idx_l = spec_idx.lower()
@@ -420,6 +539,7 @@ def export_all_pipeline_stage_maps(
             out_png,
             f"Etapa 2: Pixels Vagos Consolidados ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa2_{idx_l}_pixels_vagos"] = res_map
         rendered_images["etapa2_pixels_vagos"] = res_map
@@ -443,6 +563,7 @@ def export_all_pipeline_stage_maps(
             cbar_label=f"Índice {spec_idx}",
             municipio_slug=municipio_slug,
             spectral_index=spec_idx,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa2_{idx_l}_mascarado"] = res_map
 
@@ -467,6 +588,7 @@ def export_all_pipeline_stage_maps(
             vmax=1.0,
             cbar_label="Prioridade (PI 0.0 a 1.0)",
             municipio_slug=municipio_slug,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa2_{idx_l}_prioridade_termica"] = res_map
         rendered_images["prioridade_termica"] = res_map
@@ -492,6 +614,7 @@ def export_all_pipeline_stage_maps(
             cmap=COLOR_PALETTES["spatial_metric"],
             cbar_label="Métrica Espacial ME_p (0 a 100)",
             municipio_slug=municipio_slug,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa3_{idx_l}_metrica_espacial"] = res_map
         rendered_images["etapa3_metrica_espacial"] = res_map
@@ -514,6 +637,7 @@ def export_all_pipeline_stage_maps(
             out_png,
             f"Etapa 4: Matriz de Decisão e Restrições Físicas ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa4_{idx_l}_matriz_decisao"] = res_map
         rendered_images["etapa4_matriz_decisao"] = res_map
@@ -539,6 +663,7 @@ def export_all_pipeline_stage_maps(
             cmap=COLOR_PALETTES["species_qualitative"],
             note=params_note,
             municipio_slug=municipio_slug,
+            bg_bairro_gdf=bg_bairro_gdf,
         )
         rendered_images[f"etapa5_{idx_l}_especies_selecionadas"] = res_map
         rendered_images["etapa5_especies_selecionadas"] = res_map
