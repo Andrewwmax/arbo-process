@@ -29,16 +29,17 @@ OUTPUT_FORMATS = [".png", ".pdf", ".svg"]
 # Ordenação de Camadas Cartográficas (zorder)
 ZORDER: Dict[str, int] = {
     "raster": 1,
-    "sidewalk": 2,
-    "buffers": 3,
-    "lines": 4,
-    "centroids": 5,
-    "labels": 6,
-    "north_arrow": 7,
-    "scalebar": 7,
-    "legend": 8,
-    "inset_map": 9,
-    "neatline": 10,
+    "bairro": 2,
+    "sidewalk": 3,
+    "buffers": 4,
+    "lines": 5,
+    "centroids": 6,
+    "labels": 7,
+    "north_arrow": 8,
+    "scalebar": 8,
+    "legend": 9,
+    "inset_map": 10,
+    "neatline": 11,
 }
 
 # Moldura Cartográfica (Neatline)
@@ -61,6 +62,16 @@ COLOR_PALETTES: Dict[str, str] = {
 
 # Estilos de Camadas Vetoriais e Infraestrutura Cinza
 VECTOR_STYLES: Dict[str, Dict[str, Any]] = {
+    "bairro_boundary": {
+        "color": "#444444",
+        "edgecolor": "#444444",
+        "facecolor": "none",
+        "linewidth": 1.2,
+        "linestyle": "--",
+        "alpha": 0.85,
+        "label": "Limite do Bairro",
+        "zorder": ZORDER["bairro"],
+    },
     "sidewalk": {
         "color": "#607d8b",
         "linewidth": 0.9,
