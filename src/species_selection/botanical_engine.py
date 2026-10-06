@@ -6,8 +6,10 @@ e a tabela de espécies nativas do município correspondente, aplicando as 5 reg
 e ranqueando a Espécie Ideal.
 """
 
-from typing import Dict, Any, List
+import re
+from typing import Dict, Any, List, Optional, Tuple, Union
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import geopandas as gpd
 
@@ -24,6 +26,89 @@ from src.config import (
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
+
+
+def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
+    """
+    Extrai determinísticamente um valor numérico de strings, faixas ou números escalares.
+    Exemplos:
+      - "18 a 43" -> 43.0 (se take_max=True) ou 18.0 (se take_max=False)
+      - "5 a 7" -> 7.0 (ou 5.0)
+      - "130 - 250" -> 250.0 (ou 130.0)
+      - "25" -> 25.0
+      - "2,5" -> 2.5
+      - 25.0 -> 25.0
+      - None / "Não descrita" / NaN -> None
+    """
+    if val is None or pd.isna(val):
+        return None
+    if isinstance(val, (int, float, np.number)):
+        return float(val)
+    val_str = str(val).strip()
+    if not val_str:
+        return None
+    # Substitui vírgula decimal entre dígitos por ponto
+    normalized = re.sub(r'(\d+),(\d+)', r'\1.\2', val_str)
+    numbers = [float(n) for n in re.findall(r'\d+(?:\.\d+)?', normalized)]
+    if not numbers:
+        return None
+    return max(numbers) if take_max else min(numbers)
+
+
+def parse_fruit_length_mm(val: Any) -> Optional[float]:
+    """Extrai o comprimento máximo do fruto em milímetros."""
+    return parse_numeric_value(val, take_max=True)
+
+
+def parse_bifurcation_height_m(val: Any) -> Optional[float]:
+    """Extrai a altura mínima da primeira bifurcação em metros."""
+    return parse_numeric_value(val, take_max=False)
+
+
+def parse_dap_cm(val: Any) -> Optional[float]:
+    """Extrai o diâmetro máximo do tronco (DAP) em centímetros."""
+    return parse_numeric_value(val, take_max=True)
+
+
+def parse_tree_height_m(val: Any) -> Optional[float]:
+    """Extrai a altura máxima comum da árvore em metros."""
+    return parse_numeric_value(val, take_max=True)
+
+
+def parse_boolean_flag(val: Any) -> bool:
+    """Converte valores booleanos, numéricos ou textuais para booleano seguro."""
+    if val is None or pd.isna(val):
+        return False
+    if isinstance(val, (bool, np.bool_)):
+        return bool(val)
+    if isinstance(val, (int, float, np.number)):
+        return bool(val != 0)
+    s = str(val).strip().lower()
+    return s in ("true", "1", "sim", "s", "yes", "t", "presente")
+
+
+def parse_pruning_tolerance(val: Any) -> float:
+    """Normaliza a tolerância à poda para um valor numérico de 0 a 5."""
+    if val is None or pd.isna(val):
+        return 0.0
+    if isinstance(val, (int, float, np.number)):
+        return float(val)
+    s = str(val).strip().lower()
+    mapping = {
+        "alta": 3.0,
+        "muito alta": 4.0,
+        "media": 2.0,
+        "média": 2.0,
+        "moderada": 2.0,
+        "baixa": 1.0,
+        "nenhuma": 0.0,
+    }
+    for k, v in mapping.items():
+        if k in s:
+            return v
+    nums = [float(n) for n in re.findall(r'\d+(?:\.\d+)?', s)]
+    return nums[0] if nums else 0.0
+
 
 
 def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any]) -> pd.DataFrame:
