@@ -19,6 +19,12 @@ from src.indices import (
     normalize_theoretical,
     register_index,
     VegetationIndicesPipeline,
+    Indice,
+    NDVI,
+    SAVI,
+    OSAVI,
+    MSAVI,
+    INDICES_REGISTRADOS,
 )
 from src.indices.spectral import MSAVIIndex, NDVIIndex, OSAVIIndex, SAVIIndex
 
@@ -179,3 +185,27 @@ def test_pipeline_execution_synthetic_raster():
         assert cidade_folder.exists()
         generated_tifs = list(cidade_folder.glob("*.tif"))
         assert len(generated_tifs) == 4
+
+
+def test_indice_classes_processing():
+    # Testa instâncias diretas de Indice (process_raw_bands_to_indice.py)
+    red = np.array([[200, 0, -10]], dtype=np.float32)
+    nir = np.array([[800, 0, 500]], dtype=np.float32)
+
+    ndvi_calc = NDVI()
+    res = ndvi_calc.processar(red, nir)
+    assert np.isclose(res[0, 0], (800 - 200) / (800 + 200), atol=1e-4)
+    assert res[0, 1] == Indice.NODATA_VALUE  # red <= 0 or nir <= 0
+    assert res[0, 2] == Indice.NODATA_VALUE  # red <= 0
+
+    savi_calc = SAVI(l_factor=0.5)
+    res_savi = savi_calc.processar(red, nir)
+    assert np.isclose(res_savi[0, 0], ((800 - 200) * 1.5) / (800 + 200 + 0.5), atol=1e-4)
+
+    osavi_calc = OSAVI()
+    res_osavi = osavi_calc.processar(red, nir)
+    assert np.isclose(res_osavi[0, 0], (800 - 200) / (800 + 200 + 0.16), atol=1e-4)
+
+    msavi_calc = MSAVI()
+    res_msavi = msavi_calc.processar(red, nir)
+    assert -1.0 <= res_msavi[0, 0] <= 1.0

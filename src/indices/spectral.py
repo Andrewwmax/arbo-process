@@ -10,8 +10,93 @@ Implementações vetorizadas dos índices de vegetação espectrais.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+from typing import Dict, Type
 import numpy as np
 from src.indices.base import register_index, VegetationIndex
+
+
+class Indice(ABC):
+    """Classe base abstrata para cálculo de índices de vegetação conforme process_raw_bands_to_indice.py."""
+
+    NODATA_VALUE: float = -9999.0
+
+    @abstractmethod
+    def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        """Executa a fórmula matemática específica do índice."""
+        pass
+
+    def processar(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        """
+        Aplica validação de máscaras, executa o cálculo e restringe os valores entre -1 e 1.
+        """
+        invalid_mask = (red <= 0) | (nir <= 0)
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            resultado = self.calcular(red, nir)
+
+        invalid_calc = np.isnan(resultado) | np.isinf(resultado)
+        mask_total = invalid_mask | invalid_calc
+
+        resultado = np.clip(resultado, -1.0, 1.0)
+        resultado[mask_total] = self.NODATA_VALUE
+
+        return resultado.astype(np.float32)
+
+
+class NDVI(Indice):
+    """Normalized Difference Vegetation Index."""
+
+    def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        denominador = nir + red
+        with np.errstate(divide="ignore", invalid="ignore"):
+            res = (nir - red) / denominador
+            res[denominador == 0] = self.NODATA_VALUE
+        return res
+
+
+class SAVI(Indice):
+    """Soil-Adjusted Vegetation Index (Huete, 1988) com L padrão = 0.5."""
+
+    def __init__(self, l_factor: float = 0.5):
+        self.l_factor = l_factor
+
+    def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        denominador = nir + red + self.l_factor
+        with np.errstate(divide="ignore", invalid="ignore"):
+            res = ((nir - red) * (1.0 + self.l_factor)) / denominador
+            res[denominador == 0] = self.NODATA_VALUE
+        return res
+
+
+class OSAVI(Indice):
+    """Optimized Soil-Adjusted Vegetation Index (Rondeaux et al., 1996)."""
+
+    def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        denominador = nir + red + 0.16
+        with np.errstate(divide="ignore", invalid="ignore"):
+            res = (nir - red) / denominador
+            res[denominador == 0] = self.NODATA_VALUE
+        return res
+
+
+class MSAVI(Indice):
+    """Modified Soil-Adjusted Vegetation Index 2 (Qi et al., 1994)."""
+
+    def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
+        termo = (2.0 * nir + 1.0) ** 2 - 8.0 * (nir - red)
+        termo_seguro = np.maximum(termo, 0.0)
+        res = (2.0 * nir + 1.0 - np.sqrt(termo_seguro)) / 2.0
+        res[termo < 0] = self.NODATA_VALUE
+        return res
+
+
+INDICES_REGISTRADOS: Dict[str, Type[Indice]] = {
+    "NDVI": NDVI,
+    "SAVI": SAVI,
+    "OSAVI": OSAVI,
+    "MSAVI": MSAVI,
+}
 
 
 @register_index("NDVI")
