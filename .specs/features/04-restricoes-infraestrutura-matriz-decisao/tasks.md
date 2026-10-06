@@ -90,9 +90,9 @@ T5
 **Depends on**: T1
 **Requirement**: INFRA-01, INFRA-02
 **Done when**:
-- [ ] Buffer de gás ($3,0\text{m}$) incluído em `apply_decision_matrix_exclusions`.
-- [ ] `save_decision_matrix_artifact` grava camadas de buffers individuais e feições físicas.
-- [ ] Testes unitários validam colisão com tubulações de gás.
+- [x] Buffer de gás ($3,0\text{m}$) incluído em `apply_decision_matrix_exclusions`.
+- [x] `save_decision_matrix_artifact` grava camadas de buffers individuais e feições físicas.
+- [x] Testes unitários validam colisão com tubulações de gás.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(decision_matrix): incluir buffer de gas e persistencia de camadas fisicas no gpkg`

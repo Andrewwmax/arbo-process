@@ -2,11 +2,11 @@
 Módulo da Matriz de Decisão e Geração de Buffers de Exclusão Rígida 2D/3D.
 
 Foco na Etapa 4: Gera buffers de segurança ao redor de postes (1,5m), fiação (1,5m),
-tubulações (1,0m) e bueiros (5,0m), aplicando os operadores binários C_i e zerando
-a nota ME_p de centroides em colisão.
+tubulações de água e esgoto (1,0m), gás subterrâneo (3,0m) e bueiros (5,0m), aplicando
+os operadores binários C_i e zerando a nota ME_p de centroides em colisão.
 """
 
-from typing import Dict
+from typing import Dict, Optional
 from pathlib import Path
 import geopandas as gpd
 from src.config import (
@@ -37,8 +37,11 @@ def apply_decision_matrix_exclusions(
     Executa a sobreposição espacial dos centroides com os buffers de exclusão rígida.
     Se o centroide coincidir com qualquer buffer de infraestrutura, o operador C_i correspondente
     é marcado como 0 e a nota ME_p é imediatamente zerada.
+    Preserva a coluna me_p_bruto com o valor anterior às exclusões.
     """
     result_gdf = centroids_gdf.copy()
+    if "me_p_bruto" not in result_gdf.columns and "me_p" in result_gdf.columns:
+        result_gdf["me_p_bruto"] = result_gdf["me_p"].copy()
     
     for key, buf_gdf in buffer_gdfs.items():
         col_name = f"colisao_{key}"
@@ -61,23 +64,38 @@ def save_decision_matrix_artifact(
     centroids_gdf: gpd.GeoDataFrame,
     buffers_dict: Dict[str, gpd.GeoDataFrame],
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
+    infra_lines_gdf: Optional[gpd.GeoDataFrame] = None,
+    infra_points_gdf: Optional[gpd.GeoDataFrame] = None,
 ) -> str:
     """
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 4 contendo a camada de centroides
-    filtrados e as camadas de buffers de exclusão.
+    filtrados, as camadas de buffers de exclusão e as feições físicas de infraestrutura.
     """
     idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
     target_dir = Path(output_dir) if output_dir else get_output_dir("03_Matriz_Decisao")
     output_path = target_dir / f"matriz_decisao_{municipio_slug}{idx_suffix}.gpkg"
     
+    if output_path.exists():
+        try:
+            output_path.unlink()
+        except Exception:
+            pass
+
     centroids_gdf.to_file(output_path, driver="GPKG", layer="centroides_avaliados")
     
     for name, buf_gdf in buffers_dict.items():
         if buf_gdf is not None and not buf_gdf.empty:
             buf_gdf.to_file(output_path, driver="GPKG", layer=f"buffer_{name}")
             
+    if infra_lines_gdf is not None and not infra_lines_gdf.empty:
+        infra_lines_gdf.to_file(output_path, driver="GPKG", layer="infraestrutura_linhas")
+
+    if infra_points_gdf is not None and not infra_points_gdf.empty:
+        infra_points_gdf.to_file(output_path, driver="GPKG", layer="infraestrutura_pontos")
+
     logger.info(f"Artefato de Matriz de Decisão salvo: {output_path}")
     return str(output_path)
+
 
