@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import Optional, Dict, Any, Tuple, Literal, List, Union
 import geopandas as gpd
 import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
 import numpy as np
 import rasterio
 from rasterio.plot import show
+import pyogrio
 
 from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR, DEFAULT_CRS
 from src.indices.base import get_registered_index
@@ -21,6 +23,8 @@ from src.visualization.map_styles import (
     NEATLINE_CONFIG,
     COLOR_PALETTES,
     VECTOR_STYLES,
+    INFRASTRUCTURE_COLORS,
+    INFRASTRUCTURE_STYLES,
     CRS_FOOTER_STRING,
     OUTPUT_FORMATS,
     ZORDER,
@@ -446,6 +450,430 @@ def export_raster_to_image(
     return salvar_figura(fig, output_png_path)
 
 
+def export_decision_matrix_map(
+    matriz_gpkg_path: Union[Path, str],
+    output_png_path: Union[Path, str],
+    title: str,
+    municipio_slug: Optional[str] = None,
+    bg_bairro_gdf: Optional[gpd.GeoDataFrame] = None,
+    bg_calcada_gdf: Optional[gpd.GeoDataFrame] = None,
+    note: Optional[str] = None,
+) -> str:
+    """
+    Renderiza a prancha cartográfica completa da Etapa 4 (Matriz de Decisão e Restrições de Infraestrutura).
+    Plota simultaneamente linhas físicas, pontos de infraestrutura, buffers de exclusão translúcidos (alpha=0.25)
+    e centroides candidatos categorizados por aptidão (Apto / Inapto).
+    """
+    matriz_path = Path(matriz_gpkg_path)
+    output_path = Path(output_png_path)
+
+    if not matriz_path.exists():
+        logger.warning(
+            f"[image_exporter] Arquivo da Matriz de Decisão não encontrado: {matriz_path}"
+        )
+        return ""
+
+    try:
+        available_layers = [lt[0] for lt in pyogrio.list_layers(matriz_path)]
+    except Exception as e:
+        logger.warning(f"[image_exporter] Erro ao listar camadas de {matriz_path}: {e}")
+        available_layers = []
+
+    if "centroides_avaliados" not in available_layers:
+        logger.warning(
+            f"[image_exporter] Camada 'centroides_avaliados' não encontrada em {matriz_path}"
+        )
+        return ""
+
+    centroides_gdf = gpd.read_file(matriz_path, layer="centroides_avaliados").to_crs(
+        DEFAULT_CRS
+    )
+
+    fig, ax = configurar_figura()
+
+    # Determinar limites geográficos da prancha
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        bounds = tuple(bg_bairro_gdf.total_bounds)
+    elif not centroides_gdf.empty:
+        bounds = tuple(centroides_gdf.total_bounds)
+    else:
+        bounds = (0.0, 0.0, 100.0, 100.0)
+
+    # 1. Limite do Bairro (z=2)
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        b_style = VECTOR_STYLES["bairro_boundary"]
+        bg_bairro_gdf.plot(
+            ax=ax,
+            edgecolor=b_style["edgecolor"],
+            facecolor="#fafafa",
+            linewidth=b_style["linewidth"],
+            linestyle=b_style["linestyle"],
+            alpha=b_style["alpha"],
+            zorder=2,
+        )
+
+    # 2. Malha de Calçadas (z=3)
+    if bg_calcada_gdf is not None and not bg_calcada_gdf.empty:
+        bg_calcada_gdf.plot(
+            ax=ax,
+            color=VECTOR_STYLES["sidewalk"]["color"],
+            linewidth=VECTOR_STYLES["sidewalk"]["linewidth"],
+            alpha=0.6,
+            zorder=3,
+        )
+
+    # 3. Buffers Translúcidos de Exclusão (z=4, alpha=0.25)
+    buffers_plotted = {}
+    buffer_layer_order = [
+        ("buffer_gas", "buffer_gas"),
+        ("buffer_esgoto", "buffer_esgoto"),
+        ("buffer_agua", "buffer_agua"),
+        ("buffer_tubulacao", "buffer_tubulacao"),
+        ("buffer_tensao_mt", "buffer_tensao_mt"),
+        ("buffer_tensao_bt", "buffer_tensao_bt"),
+        ("buffer_fiacao", "buffer_fiacao"),
+        ("buffer_poste", "buffer_poste"),
+        ("buffer_bueiro", "buffer_bueiro"),
+    ]
+    for layer_name, style_key in buffer_layer_order:
+        if layer_name in available_layers:
+            try:
+                buf_gdf = gpd.read_file(matriz_path, layer=layer_name).to_crs(
+                    DEFAULT_CRS
+                )
+                if not buf_gdf.empty:
+                    st = INFRASTRUCTURE_STYLES.get(
+                        style_key, INFRASTRUCTURE_STYLES["buffer_poste"]
+                    )
+                    buf_gdf.plot(
+                        ax=ax,
+                        facecolor=st["color"],
+                        edgecolor=st.get("edgecolor", st["color"]),
+                        alpha=0.25,
+                        linewidth=st.get("linewidth", 0.6),
+                        linestyle=st.get("linestyle", "-"),
+                        zorder=4,
+                    )
+                    buffers_plotted[style_key] = st
+            except Exception as e:
+                logger.debug(
+                    f"[image_exporter] Falha ao plotar camada {layer_name}: {e}"
+                )
+
+    # 4. Redes Físicas Lineares (z=5 subterrâneas, z=6 aéreas)
+    lines_plotted = set()
+    if "infraestrutura_linhas" in available_layers:
+        try:
+            lines_gdf = gpd.read_file(matriz_path, layer="infraestrutura_linhas").to_crs(
+                DEFAULT_CRS
+            )
+            if not lines_gdf.empty and "tipo_rede" in lines_gdf.columns:
+                for tipo in lines_gdf["tipo_rede"].dropna().unique():
+                    sub = lines_gdf[lines_gdf["tipo_rede"] == tipo]
+                    t_lower = str(tipo).lower()
+                    if "gas" in t_lower or "gás" in t_lower:
+                        st = INFRASTRUCTURE_STYLES["gas"]
+                    elif "esgoto" in t_lower:
+                        st = INFRASTRUCTURE_STYLES["esgoto"]
+                    elif "agua" in t_lower or "água" in t_lower:
+                        st = INFRASTRUCTURE_STYLES["agua"]
+                    elif "mt" in t_lower or "media" in t_lower or "média" in t_lower:
+                        st = INFRASTRUCTURE_STYLES["tensao_mt"]
+                    elif "bt" in t_lower or "baixa" in t_lower:
+                        st = INFRASTRUCTURE_STYLES["tensao_bt"]
+                    else:
+                        st = {
+                            "color": "#757575",
+                            "linewidth": 0.8,
+                            "linestyle": "-",
+                            "alpha": 1.0,
+                            "zorder": 5,
+                            "label": f"Rede ({tipo})",
+                        }
+
+                    sub.plot(
+                        ax=ax,
+                        color=st["color"],
+                        linewidth=st["linewidth"],
+                        linestyle=st.get("linestyle", "-"),
+                        alpha=st.get("alpha", 1.0),
+                        zorder=st["zorder"],
+                    )
+                    lines_plotted.add(str(tipo).upper())
+        except Exception as e:
+            logger.debug(
+                f"[image_exporter] Falha ao plotar infraestrutura_linhas: {e}"
+            )
+
+    # 5. Feições Físicas Pontuais (z=7)
+    points_plotted = set()
+    if "infraestrutura_pontos" in available_layers:
+        try:
+            pts_gdf = gpd.read_file(matriz_path, layer="infraestrutura_pontos").to_crs(
+                DEFAULT_CRS
+            )
+            if not pts_gdf.empty and "tipo_elemento" in pts_gdf.columns:
+                for elem in pts_gdf["tipo_elemento"].dropna().unique():
+                    sub = pts_gdf[pts_gdf["tipo_elemento"] == elem]
+                    e_lower = str(elem).lower()
+                    if "poste" in e_lower:
+                        st = INFRASTRUCTURE_STYLES["poste"]
+                    elif "bueiro" in e_lower or "drenagem" in e_lower:
+                        st = INFRASTRUCTURE_STYLES["bueiro"]
+                    else:
+                        st = {
+                            "color": "#212121",
+                            "markersize": 16,
+                            "marker": "o",
+                            "alpha": 1.0,
+                            "zorder": 7,
+                            "label": str(elem),
+                        }
+
+                    sub.plot(
+                        ax=ax,
+                        color=st["color"],
+                        markersize=st["markersize"],
+                        marker=st.get("marker", "o"),
+                        alpha=st.get("alpha", 1.0),
+                        zorder=st["zorder"],
+                    )
+                    points_plotted.add(str(elem).lower())
+        except Exception as e:
+            logger.debug(
+                f"[image_exporter] Falha ao plotar infraestrutura_pontos: {e}"
+            )
+
+    # 6. Centroides Avaliados: Aptos e Inaptos (z=8 e z=9)
+    inaptos_gdf = centroides_gdf[centroides_gdf["me_p"] == 0]
+    aptos_gdf = centroides_gdf[centroides_gdf["me_p"] > 0]
+
+    if not inaptos_gdf.empty:
+        st_inapto = INFRASTRUCTURE_STYLES["centroide_inapto"]
+        inaptos_gdf.plot(
+            ax=ax,
+            color=st_inapto["color"],
+            edgecolor=st_inapto["edgecolor"],
+            markersize=st_inapto["markersize"],
+            marker=st_inapto["marker"],
+            linewidth=st_inapto["linewidth"],
+            alpha=st_inapto["alpha"],
+            zorder=st_inapto["zorder"],
+        )
+
+    if not aptos_gdf.empty:
+        st_apto = INFRASTRUCTURE_STYLES["centroide_apto"]
+        aptos_gdf.plot(
+            ax=ax,
+            color=st_apto["color"],
+            edgecolor=st_apto["edgecolor"],
+            markersize=st_apto["markersize"],
+            marker=st_apto["marker"],
+            linewidth=st_apto["linewidth"],
+            alpha=st_apto["alpha"],
+            zorder=st_apto["zorder"],
+        )
+
+    # 7. Montagem da Legenda Temática em Blocos
+    legend_handles = []
+
+    # Bloco: Aptidão de Covas
+    if not aptos_gdf.empty:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=INFRASTRUCTURE_COLORS["centroide_apto"],
+                markeredgecolor="#1B5E20",
+                markersize=8,
+                label="Cova Apta (ME_p > 0)",
+            )
+        )
+    if not inaptos_gdf.empty:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="X",
+                color="w",
+                markerfacecolor=INFRASTRUCTURE_COLORS["centroide_inapto"],
+                markeredgecolor="#7F0000",
+                markersize=8,
+                label="Cova Inapta / Colisão (ME_p = 0)",
+            )
+        )
+
+    # Bloco: Rede Aérea
+    if "poste" in points_plotted:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=INFRASTRUCTURE_COLORS["poste"],
+                markersize=6,
+                label="Poste de Energia",
+            )
+        )
+    if "buffer_poste" in buffers_plotted:
+        legend_handles.append(
+            mpatches.Patch(
+                facecolor=INFRASTRUCTURE_COLORS["poste"],
+                edgecolor=INFRASTRUCTURE_COLORS["poste"],
+                alpha=0.25,
+                label="Buffer Poste (1.5m)",
+            )
+        )
+    if any("BT" in s for s in lines_plotted):
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=INFRASTRUCTURE_COLORS["tensao_bt"],
+                lw=1.5,
+                label="Fiação Baixa Tensão (BT)",
+            )
+        )
+    if any("MT" in s for s in lines_plotted):
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=INFRASTRUCTURE_COLORS["tensao_mt"],
+                lw=1.5,
+                label="Fiação Média Tensão (MT)",
+            )
+        )
+    if "buffer_fiacao" in buffers_plotted or "buffer_tensao_bt" in buffers_plotted:
+        legend_handles.append(
+            mpatches.Patch(
+                facecolor=INFRASTRUCTURE_COLORS["fiacao"],
+                edgecolor=INFRASTRUCTURE_COLORS["fiacao"],
+                alpha=0.25,
+                label="Buffer Fiação (1.5m)",
+            )
+        )
+
+    # Bloco: Rede Subterrânea e Drenagem
+    if any("AGUA" in s for s in lines_plotted):
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=INFRASTRUCTURE_COLORS["agua"],
+                lw=1.5,
+                label="Rede de Água",
+            )
+        )
+    if any("ESGOTO" in s for s in lines_plotted):
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=INFRASTRUCTURE_COLORS["esgoto"],
+                lw=1.5,
+                label="Rede de Esgoto",
+            )
+        )
+    if "buffer_tubulacao" in buffers_plotted or "buffer_agua" in buffers_plotted:
+        legend_handles.append(
+            mpatches.Patch(
+                facecolor=INFRASTRUCTURE_COLORS["tubulacao"],
+                edgecolor=INFRASTRUCTURE_COLORS["tubulacao"],
+                alpha=0.25,
+                label="Buffer Tubulação (1.0m)",
+            )
+        )
+    if any("GAS" in s for s in lines_plotted):
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=INFRASTRUCTURE_COLORS["gas"],
+                lw=1.5,
+                label="Rede de Gás Subterrâneo",
+            )
+        )
+    if "buffer_gas" in buffers_plotted:
+        legend_handles.append(
+            mpatches.Patch(
+                facecolor=INFRASTRUCTURE_COLORS["gas"],
+                edgecolor=INFRASTRUCTURE_COLORS["gas"],
+                alpha=0.25,
+                label="Buffer Gás (3.0m)",
+            )
+        )
+    if "bueiro" in points_plotted:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="s",
+                color="w",
+                markerfacecolor=INFRASTRUCTURE_COLORS["bueiro"],
+                markersize=6,
+                label="Bueiro / Drenagem",
+            )
+        )
+    if "buffer_bueiro" in buffers_plotted:
+        legend_handles.append(
+            mpatches.Patch(
+                facecolor=INFRASTRUCTURE_COLORS["bueiro"],
+                edgecolor=INFRASTRUCTURE_COLORS["bueiro"],
+                alpha=0.25,
+                label="Buffer Bueiro (5.0m)",
+            )
+        )
+
+    # Bloco: Contexto Territorial
+    if bg_calcada_gdf is not None and not bg_calcada_gdf.empty:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=VECTOR_STYLES["sidewalk"]["color"],
+                lw=1.5,
+                label="Alinhamento de Calçada",
+            )
+        )
+    if bg_bairro_gdf is not None and not bg_bairro_gdf.empty:
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                color=VECTOR_STYLES["bairro_boundary"]["edgecolor"],
+                lw=VECTOR_STYLES["bairro_boundary"]["linewidth"],
+                linestyle=VECTOR_STYLES["bairro_boundary"]["linestyle"],
+                label="Limite do Bairro",
+            )
+        )
+
+    if legend_handles:
+        leg = ax.legend(
+            handles=legend_handles,
+            loc="lower right",
+            facecolor="#ffffff",
+            edgecolor="#cccccc",
+            framealpha=0.95,
+            fontsize=7.5,
+        )
+        leg.set_zorder(ZORDER["legend"])
+
+    adicionar_escala(ax)
+    adicionar_rosa_dos_ventos(ax)
+
+    if municipio_slug:
+        adicionar_minimapa_contexto(fig, ax, municipio_slug, bounds)
+
+    formatar_eixos(ax, bounds, title)
+    adicionar_rodape_cartografico(fig, params_note=note)
+
+    return salvar_figura(fig, output_path)
+
+
 def export_all_pipeline_stage_maps(
     municipio_slug: str,
     export_enabled: bool = True,
@@ -488,6 +916,21 @@ def export_all_pipeline_stage_maps(
                 logger.warning(
                     f"[image_exporter] Falha ao carregar vetor do bairro ({b_p}): {e}"
                 )
+
+    # Carrega contorno de calçadas para plano de fundo se disponível
+    bg_calcada_gdf = None
+    resolved_calcada_path = (
+        (pipeline_params.get("calcada_gpkg_path") if pipeline_params else None)
+        or (pipeline_params.get("calcada_gpkg") if pipeline_params else None)
+    )
+    if resolved_calcada_path:
+        c_p = Path(resolved_calcada_path)
+        if c_p.exists():
+            try:
+                bg_calcada_gdf = gpd.read_file(c_p).to_crs(DEFAULT_CRS)
+                logger.debug(f"[image_exporter] Vetor de calçadas carregado para fundo: {c_p.name}")
+            except Exception as e:
+                logger.debug(f"[image_exporter] Falha ao carregar vetor de calçadas ({c_p}): {e}")
 
     spec_idx = (
         pipeline_params.get("spectral_index") if pipeline_params else None
@@ -630,14 +1073,15 @@ def export_all_pipeline_stage_maps(
             / f"matriz_decisao_{municipio_slug}.gpkg"
         )
     if matriz_gpkg.exists():
-        gdf = gpd.read_file(matriz_gpkg, layer="centroides_avaliados")
         out_png = img_dir / f"{municipio_slug}_etapa4_{idx_l}_matriz_decisao.png"
-        res_map = export_vector_gdf_to_image(
-            gdf,
-            out_png,
-            f"Etapa 4: Matriz de Decisão e Restrições Físicas ({spec_idx}) — {municipio_slug.upper()}",
+        res_map = export_decision_matrix_map(
+            matriz_gpkg_path=matriz_gpkg,
+            output_png_path=out_png,
+            title=f"Etapa 4: Matriz de Decisão e Restrições Físicas ({spec_idx}) — {municipio_slug.upper()}",
             municipio_slug=municipio_slug,
             bg_bairro_gdf=bg_bairro_gdf,
+            bg_calcada_gdf=bg_calcada_gdf,
+            note=params_note,
         )
         rendered_images[f"etapa4_{idx_l}_matriz_decisao"] = res_map
         rendered_images["etapa4_matriz_decisao"] = res_map

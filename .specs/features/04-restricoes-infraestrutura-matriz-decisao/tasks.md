@@ -119,9 +119,9 @@ T5
 **Depends on**: T2, T3
 **Requirement**: INFRA-04, INFRA-05, INFRA-06
 **Done when**:
-- [ ] Prancha da Etapa 4 desenha linhas físicas e buffers translúcidos sobre o fundo do bairro.
-- [ ] Centroides coloridos por aptidão (verde/vermelho).
-- [ ] Legenda temática em blocos gerada sem poluição visual.
+- [x] Prancha da Etapa 4 desenha linhas físicas e buffers translúcidos sobre o fundo do bairro.
+- [x] Centroides coloridos por aptidão (verde/vermelho).
+- [x] Legenda temática em blocos gerada sem poluição visual.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): renderizar todas as restricoes de infraestrutura no mapa da etapa 4`

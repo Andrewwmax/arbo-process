@@ -231,3 +231,69 @@ def test_infrastructure_colors_and_styles():
         assert INFRASTRUCTURE_STYLES[b_key]["zorder"] == 4
 
 
+def test_export_decision_matrix_map(tmp_path):
+    """Testa a geração da prancha cartográfica da Etapa 4 com camadas de infra e buffers."""
+    from shapely.geometry import LineString, Polygon
+    from src.visualization.map_exporter import export_decision_matrix_map
+
+    matriz_gpkg = tmp_path / "matriz_decisao_teste.gpkg"
+    out_png = tmp_path / "teste_etapa4_matriz.png"
+
+    # Criar camadas sintéticas
+    centroides = gpd.GeoDataFrame(
+        {"me_p": [80.0, 0.0], "colisao_gas": [1, 0]},
+        geometry=[Point(365000, 7920000), Point(365020, 7920020)],
+        crs="EPSG:31984",
+    )
+    centroides.to_file(matriz_gpkg, driver="GPKG", layer="centroides_avaliados")
+
+    gas_buf = gpd.GeoDataFrame(
+        geometry=[Point(365020, 7920020).buffer(3.0)],
+        crs="EPSG:31984",
+    )
+    gas_buf.to_file(matriz_gpkg, driver="GPKG", layer="buffer_gas")
+
+    post_buf = gpd.GeoDataFrame(
+        geometry=[Point(365010, 7920010).buffer(1.5)],
+        crs="EPSG:31984",
+    )
+    post_buf.to_file(matriz_gpkg, driver="GPKG", layer="buffer_poste")
+
+    infra_lines = gpd.GeoDataFrame(
+        {"tipo_rede": ["Gas", "BT"]},
+        geometry=[LineString([(364990, 7920000), (365030, 7920000)]), LineString([(364990, 7920010), (365030, 7920010)])],
+        crs="EPSG:31984",
+    )
+    infra_lines.to_file(matriz_gpkg, driver="GPKG", layer="infraestrutura_linhas")
+
+    infra_points = gpd.GeoDataFrame(
+        {"tipo_elemento": ["Poste"]},
+        geometry=[Point(365010, 7920010)],
+        crs="EPSG:31984",
+    )
+    infra_points.to_file(matriz_gpkg, driver="GPKG", layer="infraestrutura_pontos")
+
+    bairro_poly = Polygon([
+        (364950, 7919950),
+        (365050, 7919950),
+        (365050, 7920050),
+        (364950, 7920050),
+        (364950, 7919950),
+    ])
+    bg_bairro = gpd.GeoDataFrame(geometry=[bairro_poly], crs="EPSG:31984")
+
+    res = export_decision_matrix_map(
+        matriz_gpkg_path=matriz_gpkg,
+        output_png_path=out_png,
+        title="Etapa 4: Matriz de Decisão e Restrições — TESTE",
+        municipio_slug="teste",
+        bg_bairro_gdf=bg_bairro,
+    )
+
+    assert Path(res).exists()
+    assert Path(res).stat().st_size > 0
+    assert out_png.with_suffix(".pdf").exists()
+    assert out_png.with_suffix(".svg").exists()
+
+
+
