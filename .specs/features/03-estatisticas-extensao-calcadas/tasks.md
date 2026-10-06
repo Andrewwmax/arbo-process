@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill. Follow its Execute flow 
 ---
 
 **Design**: `.specs/features/03-estatisticas-extensao-calcadas/design.md`  
-**Status**: Draft  
+**Status**: Completed  
 
 ---
 
@@ -61,11 +61,11 @@ T4 → T5
 **Depends on**: None
 **Requirement**: STAT-01, STAT-02, STAT-03, STAT-04
 **Done when**:
-- [ ] Variáveis `SIDEWALK_MIN_REAL_WIDTH` e `SIDEWALK_MIN_ACCESSIBLE_WIDTH` configuradas em `src/config.py` e `.env.example`.
-- [ ] Dataclass `SidewalkStatsResult` implementada com todas as métricas lineares e contagens.
-- [ ] Filtro $< \text{min\_real\_width}$ separa trechos sem calçada física.
-- [ ] Agrupamento $\ge \text{min\_real\_width}$ e $\ge \text{min\_accessible\_width}$ computado com precisão métrica.
-- [ ] Testes unitários validam cálculos matemáticos com dados sintéticos.
+- [x] Variáveis `SIDEWALK_MIN_REAL_WIDTH` e `SIDEWALK_MIN_ACCESSIBLE_WIDTH` configuradas em `src/config.py` e `.env.example`.
+- [x] Dataclass `SidewalkStatsResult` implementada com todas as métricas lineares e contagens.
+- [x] Filtro $< \text{min\_real\_width}$ separa trechos sem calçada física.
+- [x] Agrupamento $\ge \text{min\_real\_width}$ e $\ge \text{min\_accessible\_width}$ computado com precisão métrica.
+- [x] Testes unitários validam cálculos matemáticos com dados sintéticos.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(stats): implementar variaveis env e modulo de calculo de estatisticas de calcadas`
@@ -78,9 +78,9 @@ T4 → T5
 **Depends on**: T1
 **Requirement**: STAT-05, STAT-06
 **Done when**:
-- [ ] Tabela em formato de texto limpo gerada com colunas de km, metros, % e contagem.
-- [ ] Serialização para `estatisticas_calcadas.json` e `estatisticas_calcadas.txt`.
-- [ ] Testes unitários para formatação e exportação aprovados.
+- [x] Tabela em formato de texto limpo gerada com colunas de km, metros, % e contagem.
+- [x] Serialização para `estatisticas_calcadas.json` e `estatisticas_calcadas.txt`.
+- [x] Testes unitários para formatação e exportação aprovados.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(stats): adicionar formatacao de tabela e exportacao de artefatos txt e json`
@@ -93,9 +93,9 @@ T4 → T5
 **Depends on**: T2
 **Requirement**: STAT-05, STAT-06
 **Done when**:
-- [ ] Ao final de `run_pipeline`, as estatísticas são calculadas a partir de `width_res`.
-- [ ] Tabela emitida no console com `logger.runtime()`.
-- [ ] Arquivo `parametros_execucao.txt` é atualizado contendo a seção final de estatísticas de calçada.
+- [x] Ao final de `run_pipeline`, as estatísticas são calculadas a partir de `width_res`.
+- [x] Tabela emitida no console com `logger.runtime()`.
+- [x] Arquivo `parametros_execucao.txt` é atualizado contendo a seção final de estatísticas de calçada.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(pipeline): integrar exibicao e gravacao de estatisticas de calcadas no encerramento`
@@ -108,8 +108,8 @@ T4 → T5
 **Depends on**: T1, T2, T3
 **Requirement**: STAT-01 a STAT-06
 **Done when**:
-- [ ] Testes cobrem: DataFrame vazio, calçadas todas $<1.0$m, calçadas todas $\ge 1.5$m, e distribuição mista.
-- [ ] 100% dos testes unitários do módulo passam.
+- [x] Testes cobrem: DataFrame vazio, calçadas todas $<1.0$m, calçadas todas $\ge 1.5$m, e distribuição mista.
+- [x] 100% dos testes unitários do módulo passam.
 **Tests**: unit
 **Gate**: full
 **Commit**: `test(stats): adicionar testes unitarios completos para estatisticas de calcada`
@@ -122,9 +122,9 @@ T4 → T5
 **Depends on**: T4
 **Requirement**: STAT-01 a STAT-06
 **Done when**:
-- [ ] Pipeline roda para Colatina ou Linhares e exibe a tabela de estatísticas.
-- [ ] Artefatos gerados conferidos no disco.
-- [ ] Toda a suíte do pytest passa sem regressões.
+- [x] Pipeline roda para Colatina ou Linhares e exibe a tabela de estatísticas.
+- [x] Artefatos gerados conferidos no disco.
+- [x] Toda a suíte do pytest passa sem regressões.
 **Tests**: integration
 **Gate**: build
 **Commit**: `test(pipeline): validar execucao ponta a ponta com estatisticas de calcada`
