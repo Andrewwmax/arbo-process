@@ -105,8 +105,8 @@ T5
 **Depends on**: None
 **Requirement**: INFRA-03
 **Done when**:
-- [ ] Cores fixas definidas para postes (`#333333`), BT (`#E65100`), MT (`#B71C1C`), água (`#1976D2`), esgoto (`#5D4037`), gás (`#8E24AA`), bueiros (`#0097A7`) e centroides aptos/inaptos.
-- [ ] Estilos de buffers definidos com $\alpha = 0.25$.
+- [x] Cores fixas definidas para postes (`#333333`), BT (`#E65100`), MT (`#B71C1C`), água (`#1976D2`), esgoto (`#5D4037`), gás (`#8E24AA`), bueiros (`#0097A7`) e centroides aptos/inaptos.
+- [x] Estilos de buffers definidos com $\alpha = 0.25$.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): padronizar cores fixas e estilos de infraestrutura e buffers`

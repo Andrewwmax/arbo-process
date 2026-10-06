@@ -193,3 +193,41 @@ def test_export_maps_with_bairro_background():
         assert Path(res_ras).stat().st_size > 0
 
 
+def test_infrastructure_colors_and_styles():
+    """Valida a conformidade da paleta determinística de infraestrutura e buffers translúcidos."""
+    from src.visualization.map_styles import INFRASTRUCTURE_COLORS, INFRASTRUCTURE_STYLES
+
+    # Paleta fixa
+    expected_colors = {
+        "poste": "#333333",
+        "tensao_bt": "#E65100",
+        "tensao_mt": "#B71C1C",
+        "agua": "#1976D2",
+        "esgoto": "#5D4037",
+        "gas": "#8E24AA",
+        "bueiro": "#0097A7",
+        "centroide_apto": "#2E7D32",
+        "centroide_inapto": "#D32F2F",
+    }
+    for key, expected_hex in expected_colors.items():
+        assert key in INFRASTRUCTURE_COLORS
+        assert INFRASTRUCTURE_COLORS[key].upper() == expected_hex.upper()
+
+    # Buffers translúcidos com alpha == 0.25
+    buffer_keys = [
+        "buffer_poste",
+        "buffer_fiacao",
+        "buffer_tensao_bt",
+        "buffer_tensao_mt",
+        "buffer_agua",
+        "buffer_esgoto",
+        "buffer_tubulacao",
+        "buffer_gas",
+        "buffer_bueiro",
+    ]
+    for b_key in buffer_keys:
+        assert b_key in INFRASTRUCTURE_STYLES
+        assert INFRASTRUCTURE_STYLES[b_key]["alpha"] == 0.25
+        assert INFRASTRUCTURE_STYLES[b_key]["zorder"] == 4
+
+
