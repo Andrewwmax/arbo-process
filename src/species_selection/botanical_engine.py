@@ -229,30 +229,75 @@ def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any
     return classify_compliant_species_for_site(df_species, site_params)
 
 
+def infer_species_porte(altura_m: Optional[float]) -> str:
+    """Classifica o porte da espécie arbórea com base na altura máxima comum."""
+    if altura_m is None or pd.isna(altura_m):
+        return "Médio"
+    if altura_m <= 5.0:
+        return "Pequeno"
+    elif altura_m <= 12.0:
+        return "Médio"
+    return "Grande"
+
+
+def format_species_name_item(row: pd.Series) -> str:
+    """Formata o nome da espécie para listagem completa: 'Nome Popular (Nome Científico)'."""
+    pop = str(row.get("identificacao_nome_popular", "")).strip()
+    cient = str(row.get("identificacao_especie_cientifico", "")).strip()
+    has_pop = bool(pop and pop.lower() not in ("nan", "none", "não descrita"))
+    has_cient = bool(cient and cient.lower() not in ("nan", "none", "não descrita"))
+    if has_pop and has_cient:
+        return f"{pop.title()} ({cient})"
+    if has_pop:
+        return pop.title()
+    if has_cient:
+        return cient
+    return "Espécie Arbórea"
+
+
+def get_species_popular_or_scientific(row: pd.Series) -> str:
+    """Retorna preferencialmente o nome popular formatado, com fallback para o científico."""
+    pop = str(row.get("identificacao_nome_popular", "")).strip()
+    cient = str(row.get("identificacao_especie_cientifico", "")).strip()
+    if pop and pop.lower() not in ("nan", "none", "não descrita"):
+        return pop.title()
+    if cient and cient.lower() not in ("nan", "none", "não descrita"):
+        return cient
+    return "Espécie Arbórea"
+
+
 def rank_species(df_species: pd.DataFrame) -> pd.DataFrame:
     """
     Ranquear a lista de espécies aptas utilizando critérios ecológicos e de manejo:
-    1. Atratividade para avifauna (contém Passaros / Mamiferos) -> +SCORE_BONUS_FAUNA pontos
-    2. Ritmo de crescimento (Medio ou Rapido) -> +SCORE_BONUS_GROWTH ponto
+    1. Atratividade para avifauna (contém Pássaros / Mamíferos) -> +SCORE_BONUS_FAUNA pontos
+    2. Ritmo de crescimento (Médio ou Rápido) -> +SCORE_BONUS_GROWTH ponto
+    3. Valor ornamental / estética (Alto) -> +1 ponto
+    4. Baixa necessidade de manutenção (resíduos leves) -> +1 ponto
     """
     if df_species.empty:
         return df_species
-        
+
     ranked = df_species.copy()
     scores = []
-    
+
     for idx, row in ranked.iterrows():
         score = 0
         fauna = str(row.get("ecologia_local_atracao_de_fauna", ""))
         ritmo = str(row.get("manejo_urbano_ritmo_de_crescimento", ""))
-        
-        if "Passaros" in fauna or "Mamiferos" in fauna:
+        valor_ornamental = str(row.get("estetica_valor_ornamental", "")).strip().lower()
+        residuos_frutos = str(row.get("manejo_urbano_residuos_frutos_sujeira", "")).strip().lower()
+
+        if "Passaros" in fauna or "Mamiferos" in fauna or "pássaros" in fauna.lower() or "aves" in fauna.lower():
             score += SCORE_BONUS_FAUNA
-        if "Rapido" in ritmo or "Medio" in ritmo:
+        if "Rapido" in ritmo or "Medio" in ritmo or "rápido" in ritmo.lower() or "médio" in ritmo.lower():
             score += SCORE_BONUS_GROWTH
-            
+        if "alto" in valor_ornamental:
+            score += 1
+        if residuos_frutos in ("leve", "pouco", "baixo", "moderado"):
+            score += 1
+
         scores.append(score)
-        
+
     ranked["score_ranking"] = scores
     ranked = ranked.sort_values(by="score_ranking", ascending=False)
     return ranked
@@ -263,28 +308,49 @@ def select_best_species_for_centroids(
     species_df: pd.DataFrame,
 ) -> gpd.GeoDataFrame:
     """
-    Associa a Espécie Ideal (e a segunda opção) a cada centroide viável (ME_p > 0).
-    Utiliza memoização por combinação de parâmetros para alta performance.
+    Associa a lista completa de espécies aptas, total de aptas e as 5 melhores opções
+    (Top 5) ranqueadas a cada centroide viável (ME_p > 0).
+    Utiliza memoização por combinação de restrições do sítio para alta performance.
     """
     result_gdf = centroids_gdf.copy()
-    
+
+    if "cova_id" not in result_gdf.columns:
+        result_gdf["cova_id"] = range(1, len(result_gdf) + 1)
+
+    result_gdf["qtd_especies_aptas"] = 0
+    result_gdf["lista_especies_aptas"] = ""
+    result_gdf["especie_opcao_1"] = None
+    result_gdf["especie_opcao_2"] = None
+    result_gdf["especie_opcao_3"] = None
+    result_gdf["especie_opcao_4"] = None
+    result_gdf["especie_opcao_5"] = None
+    result_gdf["especie_recomendada"] = None
+    result_gdf["nome_popular"] = None
+    result_gdf["nome_cientifico"] = None
+    result_gdf["porte_recomendado"] = None
+
+    # Retrocompatibilidade
     result_gdf["especie_ideal"] = None
     result_gdf["especie_segunda_opcao"] = None
     result_gdf["score_ranking_especie"] = 0
-    
-    cache = {}
-    
+
+    cache: Dict[Tuple[bool, bool, bool, float], Dict[str, Any]] = {}
+
     for idx, row in result_gdf.iterrows():
         if row.get("me_p", 0.0) <= 0.0:
             continue
-            
+
         fiacao = bool(row.get("colisao_fiacao", 1) == 0 or row.get("d_re", 99.0) < 1.5)
-        tubulacao = bool(row.get("d_tubulacao", 99.0) < 2.0)
+        tubulacao = bool(
+            row.get("colisao_tubulacao", 1) == 0
+            or row.get("colisao_gas", 1) == 0
+            or row.get("d_tubulacao", 99.0) < 2.0
+        )
         bueiro = bool(row.get("d_bueiro", 99.0) < 5.0)
         calcada_w = round(float(row.get("largura_calcada_m", 2.5)), 1)
-        
+
         cache_key = (fiacao, tubulacao, bueiro, calcada_w)
-        
+
         if cache_key not in cache:
             site_params = {
                 "fiacao_presente": fiacao,
@@ -292,22 +358,65 @@ def select_best_species_for_centroids(
                 "bueiro_proximo": bueiro,
                 "largura_calcada_m": calcada_w,
             }
-            apt_df = filter_species_for_site(species_df, site_params)
+            apt_df = classify_compliant_species_for_site(species_df, site_params)
             ranked_df = rank_species(apt_df)
-            
-            if not ranked_df.empty:
-                ideal = ranked_df.iloc[0]["identificacao_especie_cientifico"]
-                score = int(ranked_df.iloc[0].get("score_ranking", 0))
-                segunda = ranked_df.iloc[1]["identificacao_especie_cientifico"] if len(ranked_df) > 1 else None
-                cache[cache_key] = (ideal, segunda, score)
+
+            qtd_aptas = len(ranked_df)
+            if qtd_aptas > 0:
+                lista_aptas = "; ".join([format_species_name_item(r) for _, r in ranked_df.iterrows()])
+                opcoes = []
+                for i in range(5):
+                    if i < qtd_aptas:
+                        opcoes.append(get_species_popular_or_scientific(ranked_df.iloc[i]))
+                    else:
+                        opcoes.append(None)
+
+                top_row = ranked_df.iloc[0]
+                rec_popular = get_species_popular_or_scientific(top_row)
+                rec_cientifico = str(top_row.get("identificacao_especie_cientifico", "")).strip()
+                score = int(top_row.get("score_ranking", 0))
+                h_max = parse_tree_height_m(top_row.get("dimensoes_altura_maxima_comum_m"))
+                porte = infer_species_porte(h_max)
+                segunda = opcoes[1] if qtd_aptas > 1 else None
+
+                cache[cache_key] = {
+                    "qtd": qtd_aptas,
+                    "lista": lista_aptas,
+                    "opcoes": opcoes,
+                    "recomendada": rec_popular,
+                    "cientifico": rec_cientifico,
+                    "porte": porte,
+                    "score": score,
+                    "segunda": segunda,
+                }
             else:
-                cache[cache_key] = (None, None, 0)
-                
-        ideal, segunda, score = cache[cache_key]
-        result_gdf.loc[idx, "especie_ideal"] = ideal
-        result_gdf.loc[idx, "especie_segunda_opcao"] = segunda
-        result_gdf.loc[idx, "score_ranking_especie"] = score
-                
+                cache[cache_key] = {
+                    "qtd": 0,
+                    "lista": "",
+                    "opcoes": [None] * 5,
+                    "recomendada": None,
+                    "cientifico": None,
+                    "porte": None,
+                    "score": 0,
+                    "segunda": None,
+                }
+
+        cached_info = cache[cache_key]
+        result_gdf.loc[idx, "qtd_especies_aptas"] = cached_info["qtd"]
+        result_gdf.loc[idx, "lista_especies_aptas"] = cached_info["lista"]
+        result_gdf.loc[idx, "especie_opcao_1"] = cached_info["opcoes"][0]
+        result_gdf.loc[idx, "especie_opcao_2"] = cached_info["opcoes"][1]
+        result_gdf.loc[idx, "especie_opcao_3"] = cached_info["opcoes"][2]
+        result_gdf.loc[idx, "especie_opcao_4"] = cached_info["opcoes"][3]
+        result_gdf.loc[idx, "especie_opcao_5"] = cached_info["opcoes"][4]
+        result_gdf.loc[idx, "especie_recomendada"] = cached_info["recomendada"]
+        result_gdf.loc[idx, "nome_popular"] = cached_info["recomendada"]
+        result_gdf.loc[idx, "nome_cientifico"] = cached_info["cientifico"]
+        result_gdf.loc[idx, "porte_recomendado"] = cached_info["porte"]
+        result_gdf.loc[idx, "especie_ideal"] = cached_info["cientifico"] or cached_info["recomendada"]
+        result_gdf.loc[idx, "especie_segunda_opcao"] = cached_info["segunda"]
+        result_gdf.loc[idx, "score_ranking_especie"] = cached_info["score"]
+
     return result_gdf
 
 

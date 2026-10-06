@@ -193,3 +193,60 @@ def test_rule_8_drainage_near_manhole():
     res_longe = classify_compliant_species_for_site(df, {"largura_calcada_m": 2.5, "bueiro_proximo": False})
     assert len(res_longe) == 2
 
+
+def test_select_best_species_for_centroids_enrichment():
+    """Valida enriquecimento de cova com qtd_especies_aptas, lista_especies_aptas, opcao_1 a 5, porte e recomendada."""
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from src.species_selection.botanical_engine import select_best_species_for_centroids
+
+    species_data = pd.DataFrame({
+        "identificacao_especie_cientifico": [f"Spec Cient {i}" for i in range(1, 8)],
+        "identificacao_nome_popular": [f"Popular {i}" for i in range(1, 8)],
+        "dimensoes_altura_maxima_comum_m": [4.0, 5.0, 8.0, 10.0, 14.0, 15.0, 16.0],
+        "dimensoes_dap_maximo_diametro_cm": [20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante"] * 7,
+        "morfologia_formato_da_copa": ["Colunar"] * 7,
+        "morfologia_tipo_de_folhagem": ["Perenifolia"] * 7,
+        "seguranca_presenca_de_espinhos_aculeos": [False] * 7,
+        "seguranca_alergenicidade_toxicidade": ["Baixa"] * 7,
+        "fruto_comprimento_do_fruto_mm": ["20"] * 7,
+        "ecologia_local_atracao_de_fauna": ["Passaros", "Polinizadores", "Passaros", "Mamiferos", "Passaros", "Insetos", "Nenhum"],
+        "manejo_urbano_ritmo_de_crescimento": ["Rapido", "Lento", "Medio", "Rapido", "Lento", "Rapido", "Lento"],
+        "estetica_valor_ornamental": ["Alto", "Medio", "Alto", "Medio", "Alto", "Medio", "Baixo"],
+    })
+
+    centroids = gpd.GeoDataFrame({
+        "me_p": [85.0, 0.0],
+        "largura_calcada_m": [2.5, 2.5],
+        "colisao_fiacao": [1, 1],
+        "d_re": [10.0, 10.0],
+        "d_tubulacao": [10.0, 10.0],
+        "d_bueiro": [10.0, 10.0],
+    }, geometry=[Point(0, 0), Point(10, 10)], crs="EPSG:31984")
+
+    res = select_best_species_for_centroids(centroids, species_data)
+
+    # Cova viável (me_p = 85.0)
+    cova1 = res.iloc[0]
+    assert cova1["qtd_especies_aptas"] == 7
+    assert "Popular 1" in cova1["lista_especies_aptas"]
+    assert "Spec Cient 1" in cova1["lista_especies_aptas"]
+    assert cova1["especie_opcao_1"] is not None
+    assert cova1["especie_opcao_2"] is not None
+    assert cova1["especie_opcao_3"] is not None
+    assert cova1["especie_opcao_4"] is not None
+    assert cova1["especie_opcao_5"] is not None
+    assert cova1["especie_recomendada"] == cova1["especie_opcao_1"]
+    assert cova1["nome_popular"] == cova1["especie_opcao_1"]
+    assert cova1["nome_cientifico"] is not None
+    assert cova1["porte_recomendado"] in ("Pequeno", "Médio", "Grande")
+
+    # Cova inviável (me_p = 0.0)
+    cova2 = res.iloc[1]
+    assert cova2["qtd_especies_aptas"] == 0
+    assert cova2["lista_especies_aptas"] == ""
+    assert cova2["especie_opcao_1"] is None
+    assert cova2["especie_recomendada"] is None
+
+
