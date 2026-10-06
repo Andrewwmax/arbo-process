@@ -537,22 +537,118 @@ def run_pipeline(
     logger.info("Etapa 4: Gerando buffers de exclusão rígida e aplicando a Matriz de Decisão...")
     
     buffers_dict = {}
-    if postes_gdf is not None:
+    infra_lines_list = []
+    infra_points_list = []
+
+    if postes_gdf is not None and not postes_gdf.empty:
         buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=buffer_poste)
-    if fiacao_gdf is not None:
+        p_gdf = postes_gdf.copy()
+        p_gdf["tipo_elemento"] = "Poste"
+        infra_points_list.append(p_gdf[["geometry", "tipo_elemento"]])
+
+    if paths.get("bueiro_gpkg"):
+        try:
+            bueiro_gdf = gpd.read_file(paths["bueiro_gpkg"]).to_crs(DEFAULT_CRS)
+            if not bueiro_gdf.empty:
+                buffers_dict["bueiro"] = generate_exclusion_buffers(bueiro_gdf, buffer_radius_m=buffer_bueiro)
+                b_gdf = bueiro_gdf.copy()
+                b_gdf["tipo_elemento"] = "Bueiro"
+                infra_points_list.append(b_gdf[["geometry", "tipo_elemento"]])
+                logger.info(f"Etapa 4: Rede de bueiros/drenagem incorporada com buffer de {buffer_bueiro}m.")
+        except Exception as e:
+            logger.warning(f"Etapa 4: Falha ao carregar bueiros ({paths['bueiro_gpkg']}): {e}")
+
+    if paths.get("tensao_bt_gpkg"):
+        try:
+            bt_gdf = gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS)
+            if not bt_gdf.empty:
+                bt_copy = bt_gdf.copy()
+                bt_copy["tipo_rede"] = "BT"
+                infra_lines_list.append(bt_copy[["geometry", "tipo_rede"]])
+        except Exception as e:
+            logger.debug(f"Etapa 4: Falha ao carregar fiação BT: {e}")
+
+    if paths.get("tensao_mt_gpkg"):
+        try:
+            mt_gdf = gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS)
+            if not mt_gdf.empty:
+                mt_copy = mt_gdf.copy()
+                mt_copy["tipo_rede"] = "MT"
+                infra_lines_list.append(mt_copy[["geometry", "tipo_rede"]])
+        except Exception as e:
+            logger.debug(f"Etapa 4: Falha ao carregar fiação MT: {e}")
+
+    if fiacao_gdf is not None and not fiacao_gdf.empty:
         buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=buffer_fiacao)
 
-    if paths["esgoto_gpkg"] or paths["agua_gpkg"]:
+    if paths.get("agua_gpkg"):
+        try:
+            agua_gdf = gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS)
+            if not agua_gdf.empty:
+                a_copy = agua_gdf.copy()
+                a_copy["tipo_rede"] = "Agua"
+                infra_lines_list.append(a_copy[["geometry", "tipo_rede"]])
+        except Exception as e:
+            logger.debug(f"Etapa 4: Falha ao carregar rede de água: {e}")
+
+    if paths.get("esgoto_gpkg"):
+        try:
+            esgoto_gdf = gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS)
+            if not esgoto_gdf.empty:
+                e_copy = esgoto_gdf.copy()
+                e_copy["tipo_rede"] = "Esgoto"
+                infra_lines_list.append(e_copy[["geometry", "tipo_rede"]])
+        except Exception as e:
+            logger.debug(f"Etapa 4: Falha ao carregar rede de esgoto: {e}")
+
+    if paths.get("esgoto_gpkg") or paths.get("agua_gpkg"):
         pipe_gdfs = []
-        if paths["esgoto_gpkg"]:
-            pipe_gdfs.append(gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS))
-        if paths["agua_gpkg"]:
-            pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
-        tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
-        buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
+        if paths.get("esgoto_gpkg"):
+            try:
+                pipe_gdfs.append(gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS))
+            except Exception:
+                pass
+        if paths.get("agua_gpkg"):
+            try:
+                pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
+            except Exception:
+                pass
+        if pipe_gdfs:
+            tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
+            buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
+
+    if paths.get("gas_gpkg"):
+        try:
+            gas_gdf = gpd.read_file(paths["gas_gpkg"]).to_crs(DEFAULT_CRS)
+            if not gas_gdf.empty:
+                buffers_dict["gas"] = generate_exclusion_buffers(gas_gdf, buffer_radius_m=buffer_gas)
+                g_copy = gas_gdf.copy()
+                g_copy["tipo_rede"] = "Gas"
+                infra_lines_list.append(g_copy[["geometry", "tipo_rede"]])
+                logger.info(f"Etapa 4: Rede de gás subterrâneo incorporada com buffer de {buffer_gas}m.")
+        except Exception as e:
+            logger.warning(f"Etapa 4: Falha ao carregar rede de gás ({paths['gas_gpkg']}): {e}")
+
+    infra_lines_gdf = (
+        gpd.GeoDataFrame(pd.concat(infra_lines_list, ignore_index=True), crs=DEFAULT_CRS)
+        if infra_lines_list
+        else None
+    )
+    infra_points_gdf = (
+        gpd.GeoDataFrame(pd.concat(infra_points_list, ignore_index=True), crs=DEFAULT_CRS)
+        if infra_points_list
+        else None
+    )
 
     evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
-    art_matriz = save_decision_matrix_artifact(evaluated_gdf, buffers_dict, municipio_slug, spectral_index=spec_idx)
+    art_matriz = save_decision_matrix_artifact(
+        centroids_gdf=evaluated_gdf,
+        buffers_dict=buffers_dict,
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
+        infra_lines_gdf=infra_lines_gdf,
+        infra_points_gdf=infra_points_gdf,
+    )
     logger.info(f"[Etapa 4 Concluída] Artefato físico: {art_matriz}")
 
     # -------------------------------------------------------------------------
@@ -570,6 +666,7 @@ def run_pipeline(
     active_params = {
         "spectral_index": spec_idx,
         "raster_tif_path": str(paths["raster_tif"]) if paths.get("raster_tif") else None,
+        "calcada_gpkg_path": str(paths["calcada_gpkg"]) if paths.get("calcada_gpkg") else None,
         "max_index_threshold": effective_max_index,
         "max_ndvi": effective_max_index,
         "min_sidewalk_width": f"{min_sidewalk_width}m",
@@ -577,7 +674,7 @@ def run_pipeline(
         "dbscan_radius": f"{dbscan_radius}m",
         "focal_window": focal_window,
         "pesos": f"({weight_sidewalk}, {weight_post}, {weight_powerline})",
-        "buffers": f"(poste:{buffer_poste}m, fiação:{buffer_fiacao}m, tubo:{buffer_tubulacao}m, bueiro:{buffer_bueiro}m)",
+        "buffers": f"(poste:{buffer_poste}m, fiação:{buffer_fiacao}m, tubo:{buffer_tubulacao}m, gás:{buffer_gas}m, bueiro:{buffer_bueiro}m)",
     }
     export_all_pipeline_stage_maps(
         municipio_slug=municipio_slug,

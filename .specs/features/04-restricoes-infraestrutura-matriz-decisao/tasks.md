@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill. Follow its Execute flow 
 ---
 
 **Design**: `.specs/features/04-restricoes-infraestrutura-matriz-decisao/design.md`  
-**Status**: In Design  
+**Status**: Completed  
 
 ---
 
@@ -134,8 +134,8 @@ T5
 **Depends on**: T4
 **Requirement**: INFRA-01 a INFRA-06
 **Done when**:
-- [ ] Pipeline roda com sucesso gerando prancha da Etapa 4 completa.
-- [ ] 100% da suíte do pytest aprovada.
+- [x] Pipeline roda com sucesso gerando prancha da Etapa 4 completa.
+- [x] 100% da suíte do pytest aprovada.
 **Tests**: integration
 **Gate**: build
 **Commit**: `test(decision_matrix): validar fluxo completo de matriz de decisao com restricoes de infra`

@@ -2,7 +2,7 @@
 
 **Branch:** `feat/plotar-restricoes-infraestrutura-matriz-decisao`  
 **Referência:** `src/decision_matrix/`, `src/visualization/`, `main.py`  
-**Status:** In Design  
+**Status:** Completed  
 
 ---
 
@@ -66,18 +66,18 @@ Isso impossibilita a compreensão visual das causas reais de inaptidão de cada 
 
 | Requirement ID | Story | Componente | Status |
 |---|---|---|---|
-| INFRA-01 | P1 | Suporte à camada de Gás (`src/config.py`, `.env.example`, `main.py`) | Pending |
-| INFRA-02 | P1 | Geração e persistência de buffers no GPKG (`src/decision_matrix/buffers_exclusion.py`) | Pending |
-| INFRA-03 | P1 | Paleta de cores e estilos cartográficos fixos (`src/visualization/map_styles.py`) | Pending |
-| INFRA-04 | P1 | Renderização multicamada da infraestrutura e buffers (`src/visualization/map_exporter.py`) | Pending |
-| INFRA-05 | P1 | Legenda cartográfica agrupada em blocos (`src/visualization/map_exporter.py`) | Pending |
-| INFRA-06 | P1 | Fallback resiliente para camadas ausentes (`main.py`, `map_exporter.py`) | Pending |
+| INFRA-01 | P1 | Suporte à camada de Gás (`src/config.py`, `.env.example`, `main.py`) | Completed |
+| INFRA-02 | P1 | Geração e persistência de buffers no GPKG (`src/decision_matrix/buffers_exclusion.py`) | Completed |
+| INFRA-03 | P1 | Paleta de cores e estilos cartográficos fixos (`src/visualization/map_styles.py`) | Completed |
+| INFRA-04 | P1 | Renderização multicamada da infraestrutura e buffers (`src/visualization/map_exporter.py`) | Completed |
+| INFRA-05 | P1 | Legenda cartográfica agrupada em blocos (`src/visualization/map_exporter.py`) | Completed |
+| INFRA-06 | P1 | Fallback resiliente para camadas ausentes (`main.py`, `map_exporter.py`) | Completed |
 
 ---
 
 ## 7. Success Criteria
 
-- [ ] Prancha cartográfica da Etapa 4 gerada em PNG, PDF e SVG exibindo claramente linhas de rede, postes, buffers translúcidos e centroides aptos/inaptos.
-- [ ] Vetor de gás de Linhares incluído no processamento e plotado com buffer de 3,0 metros.
-- [ ] GeoPackage `matriz_decisao_<local>.gpkg` contém camadas de buffers e infraestrutura física além dos centroides.
-- [ ] 100% dos testes da suíte passam sem quebras de compatibilidade.
+- [x] Prancha cartográfica da Etapa 4 gerada em PNG, PDF e SVG exibindo claramente linhas de rede, postes, buffers translúcidos e centroides aptos/inaptos.
+- [x] Vetor de gás de Linhares incluído no processamento e plotado com buffer de 3,0 metros.
+- [x] GeoPackage `matriz_decisao_<local>.gpkg` contém camadas de buffers e infraestrutura física além dos centroides.
+- [x] 100% dos testes da suíte passam sem quebras de compatibilidade.
