@@ -130,3 +130,66 @@ def test_export_comparative_multiarea_map_generic_all_stages():
             assert Path(path_str).exists()
 
 
+def test_export_maps_with_bairro_background():
+    """Valida renderização de mapas vetoriais e raster com camada de contorno do bairro."""
+    from shapely.geometry import Polygon
+
+    bairro_poly = Polygon([
+        (364900, 7919900),
+        (365100, 7919900),
+        (365100, 7920100),
+        (364900, 7920100),
+        (364900, 7919900),
+    ])
+    bg_bairro_gdf = gpd.GeoDataFrame(
+        {"nome": ["Bairro Teste"]},
+        geometry=[bairro_poly],
+        crs="EPSG:31984",
+    )
+
+    gdf = gpd.GeoDataFrame(
+        {"me_p": [85.5, 42.0], "nome_popular": ["Ipê Amarelo", "Oiti"]},
+        geometry=[Point(365000, 7920000), Point(365010, 7920010)],
+        crs="EPSG:31984",
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_vec = Path(tmpdir) / "test_vec_bairro.png"
+        res_vec = export_vector_gdf_to_image(
+            gdf=gdf,
+            output_png_path=out_vec,
+            title="Mapa Vetorial com Bairro",
+            column="me_p",
+            bg_bairro_gdf=bg_bairro_gdf,
+        )
+        assert Path(res_vec).exists()
+        assert Path(res_vec).stat().st_size > 0
+
+        # Testar raster com bg_bairro_gdf
+        raster_path = Path(tmpdir) / "test_raster.tif"
+        out_ras = Path(tmpdir) / "test_ras_bairro.png"
+        data = np.random.rand(10, 10).astype(np.float32)
+        transform = from_origin(365000, 7920000, 2.0, 2.0)
+        with rasterio.open(
+            raster_path,
+            "w",
+            driver="GTiff",
+            height=10,
+            width=10,
+            count=1,
+            dtype=data.dtype,
+            crs="EPSG:31984",
+            transform=transform,
+        ) as dst:
+            dst.write(data, 1)
+
+        res_ras = export_raster_to_image(
+            raster_path=raster_path,
+            output_png_path=out_ras,
+            title="Mapa Raster com Bairro",
+            bg_bairro_gdf=bg_bairro_gdf,
+        )
+        assert Path(res_ras).exists()
+        assert Path(res_ras).stat().st_size > 0
+
+
