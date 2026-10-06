@@ -265,3 +265,35 @@ def test_calculate_index_from_fused_raster_synthetic(tmp_path):
     # 3. Erro se índice inválido
     with pytest.raises(ValueError, match="não suportado"):
         calculate_index_from_fused_raster(fused_tif, "INVALID_IDX", tmp_path / "out.tif")
+
+
+def test_calculate_index_from_real_cbers_raster(tmp_path):
+    from src.config import DATA_DIR
+
+    raster_dir = DATA_DIR / "colatina_saosilvano" / "raster"
+    if not raster_dir.exists():
+        pytest.skip("Diretório de raster de Colatina não encontrado.")
+
+    real_fused_candidates = list(raster_dir.glob("*.tif"))
+    if not real_fused_candidates:
+        pytest.skip("Imagem real CBERS-4A não encontrada no diretório local de dados.")
+
+    real_fused = real_fused_candidates[0]
+    out_ndvi = tmp_path / "real_colatina_NDVI.tif"
+    res_path = calculate_index_from_fused_raster(
+        fused_tif=real_fused,
+        index_name="NDVI",
+        output_tif=out_ndvi,
+        red_band=3,
+        nir_band=4,
+    )
+    assert res_path.exists()
+    with rasterio.open(res_path) as src:
+        assert src.count == 1
+        assert src.nodata == -9999.0
+        data = src.read(1)
+        valid = data[data != -9999.0]
+        if valid.size > 0:
+            assert np.all(valid >= -1.0)
+            assert np.all(valid <= 1.0)
+
