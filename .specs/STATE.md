@@ -3,28 +3,28 @@
 ## 1. Architectural Decisions Log (AD-NNN)
 
 ### AD-001: Incorporação do Processamento de Índices Espectrais a partir de Bandas Fundidas
-- **Status:** Approved
+- **Status:** Implemented (Merged in dev-arbo)
 - **Data:** 2026-10-05
 - **Contexto:** Atualmente, a Etapa 1 recebe opcionalmente rasters monobanda pré-calculados de índices. Há necessidade de integrar diretamente a classe `Indice` de `src/preprocessing/process_raw_bands_to_indice.py` para calcular NDVI, SAVI, OSAVI e MSAVI a partir da cena de 4 bandas (RGB + NIR) fundida com a banda pancromática e recortada pela AOI.
 - **Decisão:** Integrar as subclasses de `Indice` (`NDVI`, `SAVI`, `OSAVI`, `MSAVI`) em `src/indices/`, adicionar entrada explícita `--fused-raster-path` e resolução automática por subpasta `raster/*.tif`.
 - **Consequências:** Processamento desacoplado, rastreável e compatível com imagens brutas 4 bandas recortadas pela AOI do bairro.
 
 ### AD-002: Camada de Limites do Bairro como Fundo Cartográfico das Etapas
-- **Status:** Approved
+- **Status:** Implemented (Merged in dev-arbo)
 - **Data:** 2026-10-05
 - **Contexto:** Os mapas das Etapas 1 a 5 eram renderizados sem o contexto territorial do limite do bairro ao fundo, dificultando a percepção dos limites da AOI em relação às manchas de vegetação e covas.
 - **Decisão:** Incorporar a camada vetorial `bairro_gpkg` (`bairro_real.gpkg`) como plano de fundo (`bg_bairro_gdf`) em todos os mapas de etapas (Etapas 1 a 5) com estilo neutro de contorno e preenchimento sutil.
 - **Consequências:** Mapas mais legíveis, contexto espacial imediato e total aderência cartográfica.
 
 ### AD-003: Estatísticas de Extensão Linear e Contagem de Calçadas
-- **Status:** Approved
+- **Status:** Implemented (Merged in dev-arbo)
 - **Data:** 2026-10-05
 - **Contexto:** O vetor de calçadas foi ajustado para ter no mínimo 1m mesmo onde não há calçada física. É necessário mensurar a extensão linear real das calçadas e quantificar os segmentos $< 1.0\text{m}$, $> 1.0\text{m}$ e $\ge \text{min\_sidewalk\_width}$.
 - **Decisão:** Criar módulo de cálculo estatístico linear ao final do pipeline (`sidewalk_statistics.py`) gerando métricas quantitativas e de extensão linear (metros e quilômetros), exibindo nos logs e exportando em TXT e JSON nos outputs da execução.
 - **Consequências:** Transparência nos relatórios, quantificação exata de calçadas acessíveis e suporte a decisões de planejamento urbano.
 
 ### AD-004: Plotagem Completa de Restrições e Infraestrutura na Matriz de Decisão (Etapa 4)
-- **Status:** Approved
+- **Status:** Implemented
 - **Data:** 2026-10-06
 - **Contexto:** A prancha da Etapa 4 renderizava apenas os centroides avaliados, omitindo as feições físicas da infraestrutura (postes, fiação BT/MT, água, esgoto, gás, bueiros) e seus buffers de exclusão rígida ($C_i = 0$), impedindo a auditabilidade visual das inaptidões. Além disso, a rede de gás não possuía buffer no pipeline.
 - **Decisão:** 
@@ -33,10 +33,10 @@
   3. Renderizar centroides com classificação binária (Apto `#2E7D32` vs. Inapto `#D32F2F`).
   4. Persistir no GeoPackage `matriz_decisao_<local>.gpkg` as camadas físicas e buffers poligonais além dos centroides.
   5. Tratamento resiliente/condicional para camadas ausentes em diferentes municípios.
-- **Consequências:** Visualização cartográfica compreensível, auditabilidade direta dos conflitos espaciais e exportação GPKG multifinalitária.
+- **Consequências:** Visualização cartográfica compreensível, auditabilidade direta dos conflitos espaciais e exportação GPKG multifinalitária com 7 camadas vetoriais.
 
 ### AD-005: Classificador Multicritério de Espécies Arbóreas e Listagem Completa de Opções (Etapa 5)
-- **Status:** Approved
+- **Status:** Approved (Aguardando Execução)
 - **Data:** 2026-10-06
 - **Contexto:** A Etapa 5 atribuía uma única espécie (`iloc[0]`) para perfis idênticos, gerando monocultura extrema no bairro e sem fornecer ao planejador a lista de todas as espécies compatíveis com as restrições de cada ponto.
 - **Decisão:**
@@ -51,11 +51,7 @@
 ## 2. Handoff Snapshot
 
 - **Branch Base:** `dev-arbo`
-- **Branches Concluídas e Integradas:**
-  - `feat/incorporar-processamento-indices` — **MERGE CONCLUÍDO em dev-arbo**
-  - `feat/background-limite-bairro-mapas` — **MERGE CONCLUÍDO em dev-arbo**
-  - `feat/estatisticas-extensao-calcadas` — **MERGE CONCLUÍDO em dev-arbo**
-- **Novas Branches Planejadas (Aguardando Aprovação para Execução):**
-  - `feat/plotar-restricoes-infraestrutura-matriz-decisao` — **ESPECIFICADA / EM DESIGN** (`.specs/features/04-restricoes-infraestrutura-matriz-decisao/`)
-  - `feat/classificador-multicriterio-especies` — **ESPECIFICADA / EM DESIGN** (`.specs/features/05-classificador-multicriterio-especies/`)
-- **Status Geral:** Especificações, designs arquiteturais e listas de tarefas atômicas T1-T5 completadas sob a metodologia `/tlc-spec-driven`. Suíte de testes atual com 110/110 testes passando em `dev-arbo`.
+- **Branches de Features e Status:**
+  - `feat/plotar-restricoes-infraestrutura-matriz-decisao` — **CONCLUÍDA** (115/115 testes passando, validação em Linhares bem-sucedida, relatório de verificação aprovado).
+  - `feat/classificador-multicriterio-especies` — **ESPECIFICADA / PRONTA PARA EXECUÇÃO** (`.specs/features/05-classificador-multicriterio-especies/`).
+- **Status Geral:** Feature 4 finalizada com sucesso. Pronta para merge em `dev-arbo`, seguida da criação da branch da Feature 5 a partir de `dev-arbo`.
