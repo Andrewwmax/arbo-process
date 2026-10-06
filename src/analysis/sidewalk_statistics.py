@@ -228,3 +228,91 @@ def compute_sidewalk_statistics(
         max_width=max_w,
         std_width=std_w,
     )
+
+
+def format_statistics_table(
+    stats: SidewalkStatsResult,
+    municipio_slug: Optional[str] = None,
+) -> str:
+    """
+    Formata o resultado estatístico em uma tabela de texto estruturada.
+    """
+    local_str = f" — {municipio_slug.upper()}" if municipio_slug else ""
+    lines = [
+        "========================================================================================",
+        f"ESTATÍSTICAS DA MALHA DE CALÇADAS URBANAS (EXTENSÃO E LARGURA){local_str}",
+        "========================================================================================",
+        f"Total de feições (polígonos): {stats.total_polygons}",
+        f"Total de seções medidas:      {stats.total_measurements}",
+        f"Extensão linear total:        {stats.total_linear_meters:,.2f} m ({stats.total_linear_km:.3f} km)",
+        "----------------------------------------------------------------------------------------",
+        f"{'Categoria':<38} | {'Medições':>8} | {'Extensão (m)':>12} | {'Extensão (km)':>13} | {'Proporção':>9}",
+        "----------------------------------------------------------------------------------------",
+        (
+            f"{f'Sem calçada física (< {stats.min_real_width:.1f}m)':<38} | "
+            f"{stats.less_than_real_measurements:>8} | "
+            f"{stats.less_than_real_linear_meters:>12.2f} | "
+            f"{stats.less_than_real_linear_km:>13.3f} | "
+            f"{stats.less_than_real_pct:>8.2f}%"
+        ),
+        (
+            f"{f'Calçadas reais (>= {stats.min_real_width:.1f}m)':<38} | "
+            f"{stats.real_sidewalks_measurements:>8} | "
+            f"{stats.real_sidewalks_linear_meters:>12.2f} | "
+            f"{stats.real_sidewalks_linear_km:>13.3f} | "
+            f"{stats.real_sidewalks_pct:>8.2f}%"
+        ),
+        (
+            f"{f'  Acessíveis / Aptas (>= {stats.min_accessible_width:.1f}m)':<38} | "
+            f"{stats.accessible_sidewalks_measurements:>8} | "
+            f"{stats.accessible_sidewalks_linear_meters:>12.2f} | "
+            f"{stats.accessible_sidewalks_linear_km:>13.3f} | "
+            f"{stats.accessible_sidewalks_pct:>8.2f}%"
+        ),
+        "----------------------------------------------------------------------------------------",
+        f"Métricas descritivas das calçadas reais (>= {stats.min_real_width:.1f}m):",
+        f"  Largura média:   {stats.mean_width:.2f} m",
+        f"  Largura mediana: {stats.median_width:.2f} m",
+        f"  Largura mínima:  {stats.min_width:.2f} m",
+        f"  Largura máxima:  {stats.max_width:.2f} m",
+        f"  Desvio padrão:   {stats.std_width:.2f} m",
+        "========================================================================================",
+    ]
+    return "\n".join(lines)
+
+
+def export_sidewalk_statistics_artifacts(
+    stats: SidewalkStatsResult,
+    output_dir: Union[str, Path],
+    municipio_slug: Optional[str] = None,
+) -> tuple[Path, Path]:
+    """
+    Exporta os artefatos de estatísticas em formatos TXT formatado e JSON estruturado.
+
+    Retorna:
+    --------
+    Tuple contendo (txt_path, json_path).
+    """
+    import json
+
+    out_d = Path(output_dir)
+    out_d.mkdir(parents=True, exist_ok=True)
+
+    txt_path = out_d / "estatisticas_calcadas.txt"
+    json_path = out_d / "estatisticas_calcadas.json"
+
+    formatted_text = format_statistics_table(stats, municipio_slug=municipio_slug)
+    txt_path.write_text(formatted_text, encoding="utf-8")
+
+    json_payload = stats.to_dict()
+    if municipio_slug:
+        json_payload["municipio_slug"] = municipio_slug
+
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(json_payload, f, indent=2, ensure_ascii=False)
+
+    logger.info(
+        f"[sidewalk_statistics] Artefatos salvos em {out_d}: "
+        f"{txt_path.name}, {json_path.name}"
+    )
+    return txt_path, json_path
