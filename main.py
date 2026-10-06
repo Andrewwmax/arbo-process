@@ -64,6 +64,8 @@ from src.config import (
     BUFFER_BUEIRO_M,
     EXPORT_MAP_IMAGES,
     EXPORT_COMPARATIVES,
+    SIDEWALK_MIN_REAL_WIDTH,
+    SIDEWALK_MIN_ACCESSIBLE_WIDTH,
 )
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
@@ -79,6 +81,11 @@ from src.preprocessing.spatial_clustering import (
 from src.analysis.priority_heatmap import (
     generate_priority_heatmap_raster,
     export_priority_heatmap_vector,
+)
+from src.analysis.sidewalk_statistics import (
+    compute_sidewalk_statistics,
+    format_statistics_table,
+    export_sidewalk_statistics_artifacts,
 )
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
@@ -201,6 +208,7 @@ def run_pipeline(
     max_index_threshold: Optional[float] = None,
     max_ndvi: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
+    min_real_sidewalk_width: float = SIDEWALK_MIN_REAL_WIDTH,
     sample_distance: float = SAMPLE_DISTANCE,
     dbscan_radius: float = DBSCAN_RADIUS_M,
     focal_window: int = FOCAL_WINDOW_SIZE,
@@ -259,6 +267,7 @@ def run_pipeline(
         f"--spectral-index: {spec_idx}\n"
         f"--max-index-threshold: {effective_max_index}\n"
         f"--min-sidewalk-width: {min_sidewalk_width}\n"
+        f"--min-real-sidewalk-width: {min_real_sidewalk_width}\n"
         f"--sample-distance: {sample_distance}\n"
         f"--dbscan-radius: {dbscan_radius}\n"
         f"--focal-window: {focal_window}\n"
@@ -282,6 +291,7 @@ def run_pipeline(
         f"  --spectral-index {spec_idx} \\\n"
         f"  --max-index-threshold {effective_max_index} \\\n"
         f"  --min-sidewalk-width {min_sidewalk_width} \\\n"
+        f"  --min-real-sidewalk-width {min_real_sidewalk_width} \\\n"
         f"  --sample-distance {sample_distance} \\\n"
         f"  --dbscan-radius {dbscan_radius} \\\n"
         f"  --focal-window {focal_window} \\\n"
@@ -509,6 +519,38 @@ def run_pipeline(
         f"=== PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
         f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
     )
+
+    # -------------------------------------------------------------------------
+    # Estatísticas e Métricas Lineares da Malha de Calçadas Urbanas
+    # -------------------------------------------------------------------------
+    try:
+        width_pts = width_res.get("points_gdf") if "width_res" in locals() and isinstance(width_res, dict) else None
+        centerline_gdf = width_res.get("centerline_gdf") if "width_res" in locals() and isinstance(width_res, dict) else None
+        sidewalk_stats = compute_sidewalk_statistics(
+            pts_gdf=width_pts,
+            centerline_gdf=centerline_gdf,
+            calcada_gdf=paths.get("calcada_gpkg"),
+            min_real_width=min_real_sidewalk_width,
+            min_accessible_width=min_sidewalk_width,
+            sample_distance=sample_distance,
+        )
+        export_sidewalk_statistics_artifacts(
+            stats=sidewalk_stats,
+            output_dir=run_output_dir,
+            municipio_slug=municipio_slug,
+        )
+        stats_table_text = format_statistics_table(sidewalk_stats, municipio_slug=municipio_slug)
+        logger.runtime("\n" + stats_table_text)
+
+        # Anexar ao arquivo de parâmetros de execução
+        for p_name in ("parametros_execucao.txt", "run_parameters.txt"):
+            p_file = run_output_dir / p_name
+            if p_file.exists():
+                with open(p_file, "a", encoding="utf-8") as f:
+                    f.write("\n\n" + stats_table_text + "\n")
+    except Exception as e:
+        logger.warning(f"Falha ao consolidar estatísticas de calçadas: {e}")
+
     set_run_output_context(None)
 
 if __name__ == "__main__":
@@ -564,6 +606,12 @@ if __name__ == "__main__":
         type=float,
         default=MIN_SIDEWALK_WIDTH,
         help=f"Largura mínima de calçada transitável em metros (padrão {MIN_SIDEWALK_WIDTH}m)",
+    )
+    parser.add_argument(
+        "--min-real-sidewalk-width",
+        type=float,
+        default=SIDEWALK_MIN_REAL_WIDTH,
+        help=f"Largura mínima de calçada real em metros (padrão {SIDEWALK_MIN_REAL_WIDTH}m, abaixo disso é desconsiderada como calçada inexistente/virtual)",
     )
     parser.add_argument(
         "--sample-distance",
@@ -662,6 +710,7 @@ if __name__ == "__main__":
         custom_species_csv_path=args.custom_species_csv_path,
         max_index_threshold=args.max_index_threshold,
         min_sidewalk_width=args.min_sidewalk_width,
+        min_real_sidewalk_width=args.min_real_sidewalk_width,
         sample_distance=args.sample_distance,
         dbscan_radius=args.dbscan_radius,
         focal_window=args.focal_window,
