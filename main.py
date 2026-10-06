@@ -10,6 +10,7 @@ Uso:
 
 import sys
 import argparse
+import rasterio
 import pandas as pd
 import geopandas as gpd
 
@@ -21,7 +22,10 @@ try:
     from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
 except ImportError:
     from utils import find_first_file, find_matching_file, find_base_multispectral_raster
+from src.indices import calculate_index_from_fused_raster
 from src.config import (
+    DEFAULT_BAND_RED,
+    DEFAULT_BAND_NIR,
     validate_weights,
     DEFAULT_CRS,
     DATA_DIR,
@@ -43,9 +47,11 @@ from src.config import (
     KEYWORDS_BAIRRO,
     KEYWORDS_ESPECIES,
     KEYWORDS_RASTER,
+    KEYWORDS_FUSED_RASTER,
     DEFAULT_SPECTRAL_INDEX,
     AVAILABLE_SPECTRAL_INDICES,
     CUSTOM_VEGETATION_RASTER_PATH,
+    CUSTOM_FUSED_RASTER_PATH,
     CUSTOM_SIDEWALK_VECTOR_PATH,
     CUSTOM_SPECIES_CSV_PATH,
     MAX_NDVI_THRESHOLD,
@@ -109,6 +115,7 @@ def resolve_municipality_data_paths(
     base_dir: Optional[Path] = None,
     municipio_slug: Optional[str] = None,
     custom_vegetation_raster_path: Optional[str] = None,
+    custom_fused_raster_path: Optional[str] = None,
     custom_sidewalk_vector_path: Optional[str] = None,
     custom_species_csv_path: Optional[str] = None,
 ) -> Dict[str, Optional[Path]]:
@@ -124,7 +131,7 @@ def resolve_municipality_data_paths(
         location_dir = base_dir / location_slug
     elif (base_dir / slug_raw).is_dir():
         location_dir = base_dir / slug_raw
-    elif base_dir.is_dir() and (custom_vegetation_raster_path or custom_sidewalk_vector_path):
+    elif base_dir.is_dir() and (custom_vegetation_raster_path or custom_sidewalk_vector_path or custom_fused_raster_path):
         location_dir = base_dir
     else:
         raise FileNotFoundError(
@@ -139,6 +146,18 @@ def resolve_municipality_data_paths(
         raster_tif = Path(CUSTOM_VEGETATION_RASTER_PATH)
     else:
         raster_tif = find_base_multispectral_raster(location_dir, location_slug, KEYWORDS_RASTER)
+
+    # 1.1. Raster fundido de 4 bandas RGB+NIR (CLI > ENV > busca na subpasta raster/ do local)
+    if custom_fused_raster_path and Path(custom_fused_raster_path).exists():
+        fused_raster_tif = Path(custom_fused_raster_path)
+    elif CUSTOM_FUSED_RASTER_PATH and Path(CUSTOM_FUSED_RASTER_PATH).exists():
+        fused_raster_tif = Path(CUSTOM_FUSED_RASTER_PATH)
+    else:
+        fused_raster_tif = find_matching_file(location_dir, KEYWORDS_FUSED_RASTER, extension="*.tif")
+
+    # Se raster_tif não foi localizado mas fused_raster_tif existe, usa fused_raster_tif como base
+    if raster_tif is None and fused_raster_tif is not None:
+        raster_tif = fused_raster_tif
 
     # 2. Vetor de calçadas (CLI > ENV > busca na pasta do local)
     if custom_sidewalk_vector_path and Path(custom_sidewalk_vector_path).exists():
@@ -172,6 +191,7 @@ def resolve_municipality_data_paths(
         "location_slug": location_slug,
         "location_dir": location_dir,
         "raster_tif": raster_tif,
+        "fused_raster_tif": fused_raster_tif,
         "calcada_gpkg": calcada_gpkg,
         "postes_gpkg": postes_gpkg,
         "tensao_bt_gpkg": tensao_bt_gpkg,
@@ -196,6 +216,7 @@ def run_pipeline(
     municipio_slug: str,
     spectral_index: str = DEFAULT_SPECTRAL_INDEX,
     custom_vegetation_raster_path: Optional[str] = None,
+    custom_fused_raster_path: Optional[str] = None,
     custom_sidewalk_vector_path: Optional[str] = None,
     custom_species_csv_path: Optional[str] = None,
     max_index_threshold: Optional[float] = None,
@@ -227,6 +248,7 @@ def run_pipeline(
         base_dir=DATA_DIR,
         municipio_slug=municipio_slug,
         custom_vegetation_raster_path=custom_vegetation_raster_path,
+        custom_fused_raster_path=custom_fused_raster_path,
         custom_sidewalk_vector_path=custom_sidewalk_vector_path,
         custom_species_csv_path=custom_species_csv_path,
     )
@@ -272,6 +294,7 @@ def run_pipeline(
         f"--no-export: {not export_maps}\n"
         f"--export-comparatives: {export_comparatives}\n"
         f"--custom-vegetation-raster-path: {custom_vegetation_raster_path or 'None'}\n"
+        f"--custom-fused-raster-path: {custom_fused_raster_path or 'None'}\n"
         f"--custom-sidewalk-vector-path: {custom_sidewalk_vector_path or 'None'}\n"
         f"--custom-species-csv-path: {custom_species_csv_path or 'None'}\n\n"
         f"--------------------------------------------------------------------------------\n"
@@ -280,6 +303,7 @@ def run_pipeline(
         f"python main.py \\\n"
         f"  --local {municipio_slug} \\\n"
         f"  --spectral-index {spec_idx} \\\n"
+        f"{'  --fused-raster-path ' + str(custom_fused_raster_path) + ' \\\n' if custom_fused_raster_path else ''}"
         f"  --max-index-threshold {effective_max_index} \\\n"
         f"  --min-sidewalk-width {min_sidewalk_width} \\\n"
         f"  --sample-distance {sample_distance} \\\n"
@@ -322,6 +346,8 @@ def run_pipeline(
         sys.exit(1)
 
     logger.info(f"Raster base de entrada ({spec_idx}) selecionado: {paths['raster_tif']}")
+    if paths.get("fused_raster_tif"):
+        logger.info(f"Raster fundido de 4 bandas detectado: {paths['fused_raster_tif']}")
     logger.info(f"Vetor de calçadas selecionado: {paths['calcada_gpkg']}")
     logger.info(f"Tabela de espécies selecionada: {paths['species_csv']}")
 
@@ -333,18 +359,59 @@ def run_pipeline(
     # Etapa 1: Pré-processamento e Normalização do Índice Espectral de Referência
     # -------------------------------------------------------------------------
     raw_raster_path = paths["raster_tif"]
+    fused_raster_path = paths.get("fused_raster_tif")
     indices_output_dir = get_output_dir("01_Indices_Vegetacao")
-    logger.info(
-        f"Etapa 1: Pré-processando raster multiespectral para índice {spec_idx} "
-        f"e normalizando [0.0, 1.0] a partir de: {raw_raster_path.name if raw_raster_path else 'None'}..."
-    )
-    normalized_raster_path = preprocess_and_normalize_spectral_raster(
-        input_tif_path=raw_raster_path,
-        output_dir=indices_output_dir,
-        municipio_slug=municipio_slug,
-        spectral_index=spec_idx,
-        overwrite=True,
-    )
+
+    # Detecta se há imagem de 4 bandas (RGB + NIR) para cálculo direto com a classe Indice
+    source_4bands_path = None
+    if fused_raster_path and Path(fused_raster_path).exists():
+        try:
+            with rasterio.open(fused_raster_path) as s:
+                if s.count >= 4:
+                    source_4bands_path = Path(fused_raster_path)
+        except Exception:
+            pass
+    elif raw_raster_path and Path(raw_raster_path).exists():
+        try:
+            with rasterio.open(raw_raster_path) as s:
+                if s.count >= 4:
+                    source_4bands_path = Path(raw_raster_path)
+        except Exception:
+            pass
+
+    if source_4bands_path is not None:
+        logger.info(
+            f"Etapa 1: Calculando índice {spec_idx} a partir do raster fundido de 4 bandas "
+            f"({source_4bands_path.name}) via classe Indice..."
+        )
+        calculated_index_path = indices_output_dir / f"{source_4bands_path.stem}_{spec_idx}.tif"
+        calculate_index_from_fused_raster(
+            fused_tif=source_4bands_path,
+            index_name=spec_idx,
+            output_tif=calculated_index_path,
+            red_band=DEFAULT_BAND_RED,
+            nir_band=DEFAULT_BAND_NIR,
+        )
+        normalized_raster_path = preprocess_and_normalize_spectral_raster(
+            input_tif_path=calculated_index_path,
+            output_dir=indices_output_dir,
+            municipio_slug=municipio_slug,
+            spectral_index=spec_idx,
+            overwrite=True,
+        )
+    else:
+        logger.info(
+            f"Etapa 1: Pré-processando raster para índice {spec_idx} "
+            f"a partir de: {raw_raster_path.name if raw_raster_path else 'None'}..."
+        )
+        normalized_raster_path = preprocess_and_normalize_spectral_raster(
+            input_tif_path=raw_raster_path,
+            output_dir=indices_output_dir,
+            municipio_slug=municipio_slug,
+            spectral_index=spec_idx,
+            overwrite=True,
+        )
+
     # Atualiza paths["raster_tif"] para que todas as etapas seguintes utilizem o raster normalizado gerado
     paths["raster_tif"] = normalized_raster_path
     logger.info(f"Etapa 1: Raster normalizado ({spec_idx}) pronto para o workflow: {paths['raster_tif']}")
@@ -536,6 +603,14 @@ if __name__ == "__main__":
         help="Caminho explícito para arquivo raster GeoTIFF (.tif) multiespectral ou de índice de vegetação",
     )
     parser.add_argument(
+        "--fused-raster-path",
+        "--custom-fused-raster-path",
+        dest="custom_fused_raster_path",
+        type=str,
+        default=None,
+        help="Caminho explícito para arquivo raster GeoTIFF (.tif) fundido de 4 bandas (RGB+NIR CBERS-4A)",
+    )
+    parser.add_argument(
         "--custom-sidewalk-vector-path",
         "--sidewalk-path",
         type=str,
@@ -658,6 +733,7 @@ if __name__ == "__main__":
         municipio_slug=args.local,
         spectral_index=args.spectral_index,
         custom_vegetation_raster_path=args.custom_vegetation_raster_path,
+        custom_fused_raster_path=args.custom_fused_raster_path,
         custom_sidewalk_vector_path=args.custom_sidewalk_vector_path,
         custom_species_csv_path=args.custom_species_csv_path,
         max_index_threshold=args.max_index_threshold,
