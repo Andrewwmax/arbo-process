@@ -28,8 +28,8 @@
 ## 2. Handoff Snapshot
 
 - **Branch Base:** `dev-arbo` (commit `8f7f12d`)
-- **Branches de Features Criadas:**
-  - `feat/incorporar-processamento-indices`
-  - `feat/background-limite-bairro-mapas`
-  - `feat/estatisticas-extensao-calcadas`
-- **Status:** Especificações e planos detalhados sob metodologia `/tlc-spec-driven`.
+- **Branches de Features e Status:**
+  - `feat/incorporar-processamento-indices` — **CONCLUÍDA** (Pipeline de 4 bandas RGB+NIR, classes Indice, normalização NoData, suporte CLI/ENV).
+  - `feat/background-limite-bairro-mapas` — **CONCLUÍDA** (Contorno de bairro renderizado como fundo zorder=2 em todos os mapas de etapas 1 a 5, legenda integrada).
+  - `feat/estatisticas-extensao-calcadas` — **CONCLUÍDA** (Módulo `sidewalk_statistics.py`, contagem e extensão m/km categorizada, exibição no `logger.runtime`, artefatos TXT e JSON e anexo aos parâmetros).
+- **Status Geral:** Todas as 3 features especificadas sob metodologia `/tlc-spec-driven` foram 100% implementadas, testadas com gates unitários/integração (100 testes aprovados) e commitadas em suas respectivas branches.
