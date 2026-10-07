@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill. Follow its Execute flow 
 ---
 
 **Design**: `.specs/features/05-classificador-multicriterio-especies/design.md`  
-**Status**: In Design  
+**Status**: Completed
 
 ---
 
@@ -69,8 +69,8 @@ T5
 **Depends on**: None
 **Requirement**: SPEC-01
 **Done when**:
-- [ ] Strings com faixas numéricas (ex: "18 a 43", "5 a 7") e valores nulos são convertidos de forma determinística em floats utilizáveis.
-- [ ] Testes unitários cobrem parsing com edge cases.
+- [x] Strings com faixas numéricas (ex: "18 a 43", "5 a 7") e valores nulos são convertidos de forma determinística em floats utilizáveis.
+- [x] Testes unitários cobrem parsing com edge cases.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(botanical): implementar parser robusto de atributos biometricos da base de especies`
@@ -83,9 +83,9 @@ T5
 **Depends on**: T1
 **Requirement**: SPEC-01, SPEC-02
 **Done when**:
-- [ ] Cada regra filtra as espécies incompatíveis com base nos parâmetros do ponto.
-- [ ] Retorna DataFrame contendo todas as espécies aceitas para a cova.
-- [ ] Testes unitários validam exclusão de espécies com espinhos, raízes superficiais perto de canos, e copas excessivas.
+- [x] Cada regra filtra as espécies incompatíveis com base nos parâmetros do ponto.
+- [x] Retorna DataFrame contendo todas as espécies aceitas para a cova.
+- [x] Testes unitários validam exclusão de espécies com espinhos, raízes superficiais perto de canos, e copas excessivas.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(botanical): implementar regras multicriterio do classificador botanico`
@@ -98,9 +98,9 @@ T5
 **Depends on**: T2
 **Requirement**: SPEC-02, SPEC-03
 **Done when**:
-- [ ] Cada centroide viável recebe atributos com quantidade de espécies aptas e nomes completos.
-- [ ] Top 5 espécies ranqueadas preenchem as colunas individuais `especie_opcao_1` a `5`.
-- [ ] Testes unitários aprovados.
+- [x] Cada centroide viável recebe atributos com quantidade de espécies aptas e nomes completos.
+- [x] Top 5 espécies ranqueadas preenchem as colunas individuais `especie_opcao_1` a `5`.
+- [x] Testes unitários aprovados.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(botanical): incluir listagem completa de aptas e colunas top 5 opcoes`
@@ -113,9 +113,9 @@ T5
 **Depends on**: T3
 **Requirement**: SPEC-04, SPEC-05
 **Done when**:
-- [ ] GeoPackage e CSV contêm todas as colunas de opções enriquecidas.
-- [ ] Prancha A4 da Etapa 5 renderiza as 5 espécies principais com cores fixas e agrega as restantes sob "Outras espécies nativas recomendadas".
-- [ ] Testes unitários cartográficos aprovados.
+- [x] GeoPackage e CSV contêm todas as colunas de opções enriquecidas.
+- [x] Prancha A4 da Etapa 5 renderiza as 5 espécies principais com cores fixas e agrega as restantes sob "Outras espécies nativas recomendadas".
+- [x] Testes unitários cartográficos aprovados.
 **Tests**: unit
 **Gate**: quick
 **Commit**: `feat(cartography): renderizar top 5 especies recomendadas e enriquecer artefatos`
@@ -128,8 +128,8 @@ T5
 **Depends on**: T4
 **Requirement**: SPEC-01 a SPEC-06
 **Done when**:
-- [ ] Execução real em Linhares gera CSV e GPKG com as listas de espécies aptas e top 5 opções.
-- [ ] Toda a suíte do pytest aprovada sem quebras.
+- [x] Execução real em Linhares gera CSV e GPKG com as listas de espécies aptas e top 5 opções.
+- [x] Toda a suíte do pytest aprovada sem quebras.
 **Tests**: integration
 **Gate**: build
 **Commit**: `test(botanical): validar fluxo completo do classificador multicriterio de especies`

@@ -657,7 +657,11 @@ def run_pipeline(
     logger.info("Etapa 5: Selecionando a Espécie Ideal nativa regional para cada cova viável...")
     final_gdf = select_best_species_for_centroids(evaluated_gdf, df_species)
     art_especies = save_species_selection_artifact(final_gdf, municipio_slug, spectral_index=spec_idx)
-    logger.info(f"[Etapa 5 Concluída] Artefatos finais: {art_especies}")
+    aptas_count = int((final_gdf["qtd_especies_aptas"] > 0).sum())
+    top_dist = dict(final_gdf["especie_recomendada"].dropna().value_counts().head(5))
+    logger.info(
+        f"[Etapa 5 Concluída] {aptas_count} covas com espécies aptas. Top 5 recomendadas: {top_dist}. Artefatos: {art_especies}"
+    )
 
 
     # -------------------------------------------------------------------------

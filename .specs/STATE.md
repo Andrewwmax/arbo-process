@@ -36,7 +36,7 @@
 - **Consequências:** Visualização cartográfica compreensível, auditabilidade direta dos conflitos espaciais e exportação GPKG multifinalitária com 7 camadas vetoriais.
 
 ### AD-005: Classificador Multicritério de Espécies Arbóreas e Listagem Completa de Opções (Etapa 5)
-- **Status:** Approved (Aguardando Execução)
+- **Status:** Implemented
 - **Data:** 2026-10-06
 - **Contexto:** A Etapa 5 atribuía uma única espécie (`iloc[0]`) para perfis idênticos, gerando monocultura extrema no bairro e sem fornecer ao planejador a lista de todas as espécies compatíveis com as restrições de cada ponto.
 - **Decisão:**
@@ -52,6 +52,6 @@
 
 - **Branch Base:** `dev-arbo`
 - **Branches de Features e Status:**
-  - `feat/plotar-restricoes-infraestrutura-matriz-decisao` — **CONCLUÍDA** (115/115 testes passando, validação em Linhares bem-sucedida, relatório de verificação aprovado).
-  - `feat/classificador-multicriterio-especies` — **ESPECIFICADA / PRONTA PARA EXECUÇÃO** (`.specs/features/05-classificador-multicriterio-especies/`).
-- **Status Geral:** Feature 4 finalizada com sucesso. Pronta para merge em `dev-arbo`, seguida da criação da branch da Feature 5 a partir de `dev-arbo`.
+  - `feat/plotar-restricoes-infraestrutura-matriz-decisao` — **CONCLUÍDA E INTEGRADA EM dev-arbo**
+  - `feat/classificador-multicriterio-especies` — **CONCLUÍDA E VALIDADA** (130/130 testes passando, validação ponta a ponta com dados reais em Linhares, relatório de verificação aprovado).
+- **Status Geral:** Feature 4 e Feature 5 finalizadas com sucesso segundo o protocolo `/tlc-spec-driven`. Pronta para merge de `feat/classificador-multicriterio-especies` em `dev-arbo`.

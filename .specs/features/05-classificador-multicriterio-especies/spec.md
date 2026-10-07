@@ -2,7 +2,7 @@
 
 **Branch:** `feat/classificador-multicriterio-especies`  
 **Referência:** `src/species_selection/`, `src/visualization/`, `main.py`  
-**Status:** In Design  
+**Status:** Completed  
 
 ---
 
@@ -16,7 +16,7 @@ Além disso, o planejador urbano ou técnico de campo necessita conhecer **todas
 
 ## 2. Goals
 
-- [ ] Desenvolver um **Classificador Multicritério Botânico** que avalie integralmente os atributos morfológicos, de infraestrutura e de segurança da base de dados (45 colunas dos 5 volumes):
+- [x] Desenvolver um **Classificador Multicritério Botânico** que avalie integralmente os atributos morfológicos, de infraestrutura e de segurança da base de dados (45 colunas dos 5 volumes):
   - Proporção e diâmetro de copa vs. largura da calçada ($L_c$);
   - Altura máxima vs. presença de fiação aérea BT/MT;
   - Diâmetro máximo do tronco (DAP) vs. gabarito do calçamento;
@@ -24,13 +24,13 @@ Além disso, o planejador urbano ou técnico de campo necessita conhecer **todas
   - Altura da 1ª bifurcação ($\ge 1.8\text{m}$) para passagem de pedestres;
   - Exclusão estrita de espinhos/acúleos, toxicidade alta e frutos grandes/pesados ($> 50\text{mm}$);
   - Exclusão de espécies caducifólias próximo a bueiros de drenagem pluvial.
-- [ ] Para cada ponto/cova com $ME_p > 0$, identificar e registrar a **lista completa de espécies aceitas/aptas** naquele local.
-- [ ] Expor no GPKG e CSV final:
+- [x] Para cada ponto/cova com $ME_p > 0$, identificar e registrar a **lista completa de espécies aceitas/aptas** naquele local.
+- [x] Expor no GPKG e CSV final:
   - `qtd_especies_aptas`: total inteiro de espécies compatíveis;
   - `lista_especies_aptas`: relação completa formatada de todas as espécies aptas;
   - `especie_opcao_1` a `especie_opcao_5`: as 5 melhores espécies ranqueadas por pontuação ecológica e de manejo;
   - `especie_recomendada`: espécie principal designada para representação visual.
-- [ ] Atualizar a prancha cartográfica da Etapa 5:
+- [x] Atualizar a prancha cartográfica da Etapa 5:
   - Destacar individualmente na legenda as **Top 5 espécies mais recomendadas** no bairro com cores distintas fixas;
   - Agrupar eventuais espécies adicionais sob a classe `"Outras espécies nativas recomendadas"`;
   - Preservar 100% dos dados detalhados nos atributos do GeoPackage e na tabela CSV.
@@ -80,19 +80,19 @@ Além disso, o planejador urbano ou técnico de campo necessita conhecer **todas
 
 | Requirement ID | Story | Componente | Status |
 |---|---|---|---|
-| SPEC-01 | P1 | Classificador Multicritério (`src/species_selection/botanical_engine.py`) | Pending |
-| SPEC-02 | P1 | Listagem completa de espécies aceitas (`lista_especies_aptas`, `qtd_especies_aptas`) | Pending |
-| SPEC-03 | P1 | Ranqueamento e colunas Top 5 (`especie_opcao_1` a `especie_opcao_5`) | Pending |
-| SPEC-04 | P1 | Enriquecimento dos artefatos GPKG e CSV (`save_species_selection_artifact`) | Pending |
-| SPEC-05 | P1 | Cartografia da Etapa 5 com Top 5 espécies + Outras (`src/visualization/map_exporter.py`) | Pending |
-| SPEC-06 | P1 | Testes unitários do classificador multicritério (`tests/unit/test_botanical_engine.py`) | Pending |
+| SPEC-01 | P1 | Classificador Multicritério (`src/species_selection/botanical_engine.py`) | Implemented |
+| SPEC-02 | P1 | Listagem completa de espécies aceitas (`lista_especies_aptas`, `qtd_especies_aptas`) | Implemented |
+| SPEC-03 | P1 | Ranqueamento e colunas Top 5 (`especie_opcao_1` a `especie_opcao_5`) | Implemented |
+| SPEC-04 | P1 | Enriquecimento dos artefatos GPKG e CSV (`save_species_selection_artifact`) | Implemented |
+| SPEC-05 | P1 | Cartografia da Etapa 5 com Top 5 espécies + Outras (`src/visualization/map_exporter.py`) | Implemented |
+| SPEC-06 | P1 | Testes unitários do classificador multicritério (`tests/unit/test_botanical_engine.py`) | Implemented |
 
 ---
 
 ## 7. Success Criteria
 
-- [ ] Cada cova viável no CSV/GPKG final possui `qtd_especies_aptas > 0` e lista formatada de todas as espécies compatíveis.
-- [ ] Colunas `especie_opcao_1` até `especie_opcao_5` preenchidas com as melhores alternativas ranqueadas.
-- [ ] Prancha da Etapa 5 exibe as 5 espécies dominantes com cores distintas e claras na legenda.
-- [ ] Nenhuma espécie com espinhos ou frutos pesados perigosos é atribuída a calçadas comuns.
-- [ ] 100% dos testes da suíte passam sem regressões.
+- [x] Cada cova viável no CSV/GPKG final possui `qtd_especies_aptas > 0` e lista formatada de todas as espécies compatíveis.
+- [x] Colunas `especie_opcao_1` até `especie_opcao_5` preenchidas com as melhores alternativas ranqueadas.
+- [x] Prancha da Etapa 5 exibe as 5 espécies dominantes com cores distintas e claras na legenda.
+- [x] Nenhuma espécie com espinhos ou frutos pesados perigosos é atribuída a calçadas comuns.
+- [x] 100% dos testes da suíte passam sem regressões.
