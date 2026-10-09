@@ -46,12 +46,18 @@
   4. Atualizar prancha cartográfica da Etapa 5 para mapear as Top 5 espécies com cores fixas distintas, agregando eventuais excedentes como "Outras espécies nativas recomendadas", preservando 100% dos dados no GPKG e CSV.
 - **Consequências:** Fim da monocultura arbitrária, diversificação ecológica informada e flexibilidade operacional para gestores públicos.
 
+### AD-006: Consolidação Automática de Estatísticas em CSV e Preenchimento de LaTeX
+- **Status:** Implemented
+- **Data:** 2026-10-09
+- **Contexto:** Os resultados empíricos das 4 áreas de estudo encontram-se dispersos nas pastas de execução em `Outputs/`. É indispensável dispor de um consolidador em CSV e gerador automatizado de documento LaTeX preenchido a partir do modelo textual `tabelas.tex` para alimentar o manuscrito científico, acionável via CLI sem alterar códigos pré-existentes.
+- **Decisão:** Criar módulo `src/export/consolidar_estatisticas_latex.py` que detecta as últimas execuções de cada município, extrai indicadores das 4 dimensões analíticas, exporta 4 CSVs e realiza o preenchimento cirúrgico das tabelas e menções numéricas em `tabelas_preenchidas.tex`, integrando flags `--export-statistics` e `--only-statistics` em `main.py`.
+- **Consequências:** Rastreabilidade estrita, reprodutibilidade científica e integração perfeita dos dados empíricos no documento LaTeX.
+
 ---
 
 ## 2. Handoff Snapshot
 
 - **Branch Base:** `dev-arbo`
-- **Branches de Features e Status:**
-  - `feat/plotar-restricoes-infraestrutura-matriz-decisao` — **CONCLUÍDA E INTEGRADA EM dev-arbo**
-  - `feat/classificador-multicriterio-especies` — **CONCLUÍDA E INTEGRADA EM dev-arbo** (130/130 testes passando, validação ponta a ponta com dados reais em Linhares, relatório de verificação aprovado).
-- **Status Geral:** Todas as features planejadas (Feat 1 a Feat 5) foram concluídas, testadas e integradas com sucesso na branch `dev-arbo`.
+- **Branch Atual:** `feat/exportar-estatisticas-consolidacao-latex`
+- **Status da Feature:** Concluída e validada (136/136 testes passando, geração de 4 CSVs e `tabelas_preenchidas.tex` em Outputs/ e src/export/, flags `--export-statistics` e `--only-statistics` operacionais). Pronta para merge em `dev-arbo`.
+- **Status Geral:** Features 1 a 6 concluídas com sucesso.
