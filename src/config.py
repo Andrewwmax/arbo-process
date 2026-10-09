@@ -87,9 +87,10 @@ LOCATION_PREFIX_MAP: Dict[str, str] = {
 }
 
 # ------------------------------------------------------------------------------
-# 3. CONTROLE DE EXPORTAÇÃO DE COMPARATIVOS (DESATIVADO POR PADRÃO)
+# 3. CONTROLE DE EXPORTAÇÃO DE COMPARATIVOS E ESTATÍSTICAS
 # ------------------------------------------------------------------------------
 EXPORT_COMPARATIVES: bool = get_env("ARBO_EXPORT_COMPARATIVES", False, bool)
+EXPORT_STATISTICS_LATEX: bool = get_env("ARBO_EXPORT_STATISTICS_LATEX", False, bool)
 
 # ------------------------------------------------------------------------------
 # 4. REFERENCIAL CARTOGRÁFICO E PROJEÇÃO

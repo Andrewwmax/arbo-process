@@ -188,7 +188,9 @@ def adicionar_minimapa_contexto(
     if not municipio_path.exists():
         municipio_path = ctx_dir / f"{municipio_slug}_limites_municipio.gpkg"
     if not municipio_path.exists():
-        municipio_path = base_dir / "06_Limites_Municipios" / f"{mun_prefix}_limites_municipio.gpkg"
+        municipio_path = (
+            base_dir / "06_Limites_Municipios" / f"{mun_prefix}_limites_municipio.gpkg"
+        )
 
     if not es_path.exists() or not municipio_path.exists():
         logger.warning(
@@ -262,7 +264,8 @@ def adicionar_rodape_cartografico(
     """
     footer_text = f"Projeção: {crs_str} | Fonte: {fonte_dados}"
     if params_note:
-        footer_text += f"\n{params_note}"
+        footer_text += "\n"
+        # footer_text += f"\n{params_note}"
 
     fig.text(
         0.5,

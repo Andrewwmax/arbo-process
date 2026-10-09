@@ -72,9 +72,11 @@ from src.config import (
     BUFFER_BUEIRO_M,
     EXPORT_MAP_IMAGES,
     EXPORT_COMPARATIVES,
+    EXPORT_STATISTICS_LATEX,
     SIDEWALK_MIN_REAL_WIDTH,
     SIDEWALK_MIN_ACCESSIBLE_WIDTH,
 )
+from src.export.consolidar_estatisticas_latex import executar_consolidacao
 from src.logs.the_logger import LoggerManager, get_app_logger
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
@@ -247,6 +249,7 @@ def run_pipeline(
     buffer_bueiro: float = BUFFER_BUEIRO_M,
     export_maps: bool = EXPORT_MAP_IMAGES,
     export_comparatives: bool = EXPORT_COMPARATIVES,
+    export_statistics: bool = EXPORT_STATISTICS_LATEX,
 ):
     spec_idx = spectral_index.upper()
     effective_max_index = (
@@ -725,6 +728,13 @@ def run_pipeline(
     except Exception as e:
         logger.warning(f"Falha ao consolidar estatísticas de calçadas: {e}")
 
+    if export_statistics:
+        try:
+            logger.runtime("=== EXECUTANDO CONSOLIDAÇÃO GERAL DE ESTATÍSTICAS E GERAÇÃO DE LATEX ===")
+            executar_consolidacao(output_root=OUTPUT_DIR)
+        except Exception as e:
+            logger.warning(f"Falha ao executar consolidação de estatísticas: {e}")
+
     set_run_output_context(None)
 
 if __name__ == "__main__":
@@ -879,6 +889,18 @@ if __name__ == "__main__":
         default=False,
         help="Executa apenas a geração dos painéis comparativos consolidados de todas as áreas e sai",
     )
+    parser.add_argument(
+        "--export-statistics",
+        action="store_true",
+        default=EXPORT_STATISTICS_LATEX,
+        help="Ativa a exportação de estatísticas consolidadas em CSV e preenchimento de LaTeX",
+    )
+    parser.add_argument(
+        "--only-statistics",
+        action="store_true",
+        default=False,
+        help="Executa apenas a consolidação das estatísticas das últimas execuções e preenchimento de LaTeX e sai",
+    )
     args = parser.parse_args()
 
     if args.only_comparatives:
@@ -888,6 +910,12 @@ if __name__ == "__main__":
             spectral_index=args.spectral_index.upper(),
         )
         logger.runtime("=== PAINÉIS COMPARATIVOS FINALIZADOS COM SUCESSO ===")
+        sys.exit(0)
+
+    if args.only_statistics:
+        logger.runtime("=== GERANDO APENAS CONSOLIDAÇÃO DE ESTATÍSTICAS E LATEX ===")
+        executar_consolidacao(output_root=OUTPUT_DIR)
+        logger.runtime("=== CONSOLIDAÇÃO FINALIZADA COM SUCESSO ===")
         sys.exit(0)
 
     run_pipeline(
@@ -913,4 +941,5 @@ if __name__ == "__main__":
         buffer_bueiro=args.buffer_bueiro,
         export_maps=args.export_maps,
         export_comparatives=args.export_comparatives,
+        export_statistics=args.export_statistics,
     )
