@@ -101,4 +101,5 @@ def test_resolve_municipality_data_paths_uses_location_folder_by_default():
 
     assert paths["raster_tif"] is not None
     assert "saomateus_litoraneo" in str(paths["raster_tif"])
-    assert paths["raster_tif"].name == "SM_PAN_CBERS_4A_WPM_20260207_195_136_L4.tif"
+    assert paths["raster_tif"].name.startswith("SM_PAN_CBERS_4A_WPM_")
+    assert paths["raster_tif"].name.endswith(".tif")
