@@ -97,10 +97,12 @@ def classificar_prioridade_texto(pi: float) -> str:
     return "Baixa"
 
 
-def find_latest_run_directories(output_root: Path | str = DEFAULT_OUTPUT_ROOT) -> Dict[str, Path]:
+def find_latest_run_directories(
+    output_root: Path | str = DEFAULT_OUTPUT_ROOT,
+) -> Dict[str, Path]:
     """
     Encontra dinamicamente a pasta de execução mais recente para cada município.
-    
+
     Retorna dicionário: {slug: Path_diretorio}
     """
     root = Path(output_root)
@@ -141,7 +143,9 @@ def extrair_estatisticas_calcadas(run_dirs: Dict[str, Path]) -> pd.DataFrame:
 
         # Campos padronizados
         total_med = int(d.get("total_measurements", 0))
-        total_m = float(d.get("total_linear_meters", d.get("total_linear_km", 0) * 1000.0))
+        total_m = float(
+            d.get("total_linear_meters", d.get("total_linear_km", 0) * 1000.0)
+        )
         total_km = float(d.get("total_linear_km", total_m / 1000.0))
 
         mean_w = float(d.get("mean_width", 0.0))
@@ -152,33 +156,44 @@ def extrair_estatisticas_calcadas(run_dirs: Dict[str, Path]) -> pd.DataFrame:
 
         # Classes lineares
         lt_1m_pct = float(d.get("less_than_1m_pct", d.get("less_than_real_pct", 0.0)))
-        lt_1m_km = float(d.get("less_than_1m_linear_km", d.get("less_than_real_linear_km", (total_km * lt_1m_pct / 100.0))))
+        lt_1m_km = float(
+            d.get(
+                "less_than_1m_linear_km",
+                d.get("less_than_real_linear_km", (total_km * lt_1m_pct / 100.0)),
+            )
+        )
 
         real_pct = float(d.get("real_sidewalks_pct", 100.0 - lt_1m_pct))
-        real_km = float(d.get("real_sidewalks_linear_km", (total_km * real_pct / 100.0)))
+        real_km = float(
+            d.get("real_sidewalks_linear_km", (total_km * real_pct / 100.0))
+        )
 
         acc_pct = float(d.get("accessible_sidewalks_pct", 0.0))
-        acc_km = float(d.get("accessible_sidewalks_linear_km", (total_km * acc_pct / 100.0)))
+        acc_km = float(
+            d.get("accessible_sidewalks_linear_km", (total_km * acc_pct / 100.0))
+        )
 
-        registros.append({
-            "slug": slug,
-            "municipio": mun["label"],
-            "col_header": mun["col_header"],
-            "total_measurements": total_med,
-            "total_linear_meters": total_m,
-            "total_linear_km": total_km,
-            "mean_width": mean_w,
-            "median_width": med_w,
-            "min_width": min_w,
-            "max_width": max_w,
-            "std_width": std_w,
-            "less_than_1m_pct": lt_1m_pct,
-            "less_than_1m_km": lt_1m_km,
-            "real_sidewalks_pct": real_pct,
-            "real_sidewalks_km": real_km,
-            "accessible_sidewalks_pct": acc_pct,
-            "accessible_sidewalks_km": acc_km,
-        })
+        registros.append(
+            {
+                "slug": slug,
+                "municipio": mun["label"],
+                "col_header": mun["col_header"],
+                "total_measurements": total_med,
+                "total_linear_meters": total_m,
+                "total_linear_km": total_km,
+                "mean_width": mean_w,
+                "median_width": med_w,
+                "min_width": min_w,
+                "max_width": max_w,
+                "std_width": std_w,
+                "less_than_1m_pct": lt_1m_pct,
+                "less_than_1m_km": lt_1m_km,
+                "real_sidewalks_pct": real_pct,
+                "real_sidewalks_km": real_km,
+                "accessible_sidewalks_pct": acc_pct,
+                "accessible_sidewalks_km": acc_km,
+            }
+        )
 
     return pd.DataFrame(registros)
 
@@ -193,51 +208,83 @@ def extrair_estatisticas_radiometricas(run_dirs: Dict[str, Path]) -> pd.DataFram
         if not run_path or not run_path.exists():
             continue
 
-        # Rasters de vegetação
-        veg_candidates = sorted(list(run_path.glob(f"**/*{pref}*.tif")))
-        if not veg_candidates:
-            veg_candidates = [
-                p for p in run_path.glob("**/*.tif")
-                if "prioridade" not in p.name.lower() and "mascarado" not in p.name.lower()
-            ]
-
-        prio_candidates = sorted(list(run_path.glob("**/*prioridade*.tif")))
-
         veg_mean = np.nan
         denso_pct = np.nan
         vagos_pct = np.nan
         prio_mean = np.nan
 
-        if veg_candidates:
-            with rasterio.open(veg_candidates[0]) as src:
-                arr = src.read(1)
-                nodata = src.nodata
-                valid = arr[arr != nodata] if nodata is not None else arr
-                valid = valid[~np.isnan(valid)]
-                if len(valid) > 0:
-                    veg_mean = float(valid.mean())
-                    denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
-                    vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+        # 1. Prioridade: arquivo JSON de estatísticas radiométricas do bairro
+        json_file = run_path / "estatisticas_radiometricas.json"
+        if json_file.exists():
+            try:
+                with open(json_file, "r", encoding="utf-8") as f:
+                    rad_data = json.load(f)
+                veg_mean = float(rad_data.get("msavi_ndvi_medio", np.nan))
+                denso_pct = float(rad_data.get("dossel_denso_pct", np.nan))
+                vagos_pct = float(rad_data.get("superficies_sem_vegetacao_pct", np.nan))
+                prio_mean = float(rad_data.get("indice_prioridade_pi_medio", np.nan))
+            except Exception:
+                pass
 
-        if prio_candidates:
-            with rasterio.open(prio_candidates[0]) as src:
-                arr = src.read(1)
-                nodata = src.nodata
-                valid = arr[arr != nodata] if nodata is not None else arr
-                valid = valid[~np.isnan(valid)]
-                if len(valid) > 0:
-                    prio_mean = float(valid.mean())
+        # 2. Se não encontrou ou dados incompletos, busca rasters específicos do bairro ou legados
+        if np.isnan(veg_mean) or np.isnan(denso_pct) or np.isnan(vagos_pct):
+            bairro_veg_candidates = sorted(
+                list(run_path.glob("**/*bairro_estatisticas*.tif"))
+            )
+            veg_candidates = (
+                bairro_veg_candidates
+                if bairro_veg_candidates
+                else sorted(list(run_path.glob(f"**/*{pref}*.tif")))
+            )
+            if not veg_candidates:
+                veg_candidates = [
+                    p
+                    for p in run_path.glob("**/*.tif")
+                    if "prioridade" not in p.name.lower()
+                    and "mascarado" not in p.name.lower()
+                ]
 
-        registros.append({
-            "slug": slug,
-            "municipio": mun["label"],
-            "col_header": mun["col_header"],
-            "msavi_ndvi_medio": veg_mean,
-            "dossel_denso_pct": denso_pct,
-            "superficies_sem_vegetacao_pct": vagos_pct,
-            "indice_prioridade_pi_medio": prio_mean,
-            "prioridade_classe": classificar_prioridade_texto(prio_mean),
-        })
+            if veg_candidates:
+                with rasterio.open(veg_candidates[0]) as src:
+                    arr = src.read(1)
+                    nodata = src.nodata
+                    valid = arr[arr != nodata] if nodata is not None else arr
+                    valid = valid[~np.isnan(valid)]
+                    if len(valid) > 0:
+                        veg_mean = float(valid.mean())
+                        denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
+                        vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+
+        if np.isnan(prio_mean):
+            bairro_prio_candidates = sorted(
+                list(run_path.glob("**/*prioridade*bairro*.tif"))
+            )
+            prio_candidates = (
+                bairro_prio_candidates
+                if bairro_prio_candidates
+                else sorted(list(run_path.glob("**/*prioridade*.tif")))
+            )
+            if prio_candidates:
+                with rasterio.open(prio_candidates[0]) as src:
+                    arr = src.read(1)
+                    nodata = src.nodata
+                    valid = arr[arr != nodata] if nodata is not None else arr
+                    valid = valid[~np.isnan(valid)]
+                    if len(valid) > 0:
+                        prio_mean = float(valid.mean())
+
+        registros.append(
+            {
+                "slug": slug,
+                "municipio": mun["label"],
+                "col_header": mun["col_header"],
+                "msavi_ndvi_medio": veg_mean,
+                "dossel_denso_pct": denso_pct,
+                "superficies_sem_vegetacao_pct": vagos_pct,
+                "indice_prioridade_pi_medio": prio_mean,
+                "prioridade_classe": classificar_prioridade_texto(prio_mean),
+            }
+        )
 
     return pd.DataFrame(registros)
 
@@ -297,32 +344,40 @@ def extrair_estatisticas_metrica_decisao(run_dirs: Dict[str, Path]) -> pd.DataFr
             except Exception:
                 pass
 
-        registros.append({
-            "slug": slug,
-            "municipio": mun["label"],
-            "col_header": mun["col_header"],
-            "covas_dbscan": covas_total,
-            "me_p_medio": me_p_mean,
-            "me_p_mediano": me_p_med,
-            "me_p_min": me_p_min,
-            "me_p_max": me_p_max,
-            "covas_inaptas": inaptas,
-            "covas_inaptas_pct": (inaptas / covas_total * 100.0) if covas_total > 0 else 0.0,
-            "covas_aptas": aptas,
-            "covas_aptas_pct": (aptas / covas_total * 100.0) if covas_total > 0 else 0.0,
-            "colisao_poste": col_p,
-            "colisao_fiacao": col_f,
-            "colisao_tubulacao": col_t,
-            "colisao_gas": col_g,
-        })
+        registros.append(
+            {
+                "slug": slug,
+                "municipio": mun["label"],
+                "col_header": mun["col_header"],
+                "covas_dbscan": covas_total,
+                "me_p_medio": me_p_mean,
+                "me_p_mediano": me_p_med,
+                "me_p_min": me_p_min,
+                "me_p_max": me_p_max,
+                "covas_inaptas": inaptas,
+                "covas_inaptas_pct": (inaptas / covas_total * 100.0)
+                if covas_total > 0
+                else 0.0,
+                "covas_aptas": aptas,
+                "covas_aptas_pct": (aptas / covas_total * 100.0)
+                if covas_total > 0
+                else 0.0,
+                "colisao_poste": col_p,
+                "colisao_fiacao": col_f,
+                "colisao_tubulacao": col_t,
+                "colisao_gas": col_g,
+            }
+        )
 
     return pd.DataFrame(registros)
 
 
-def extrair_especies_selecionadas(run_dirs: Dict[str, Path]) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def extrair_especies_selecionadas(
+    run_dirs: Dict[str, Path],
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Extrai distribuição das espécies nativas recomendadas para cada bairro.
-    
+
     Retorna:
       - df_long: DataFrame detalhado de espécies por município
       - df_resumo_tabela: DataFrame cruzado formatado para a Tabela 5
@@ -344,24 +399,32 @@ def extrair_especies_selecionadas(run_dirs: Dict[str, Path]) -> Tuple[pd.DataFra
             df_aptas = df_sp[df_sp["me_p"] > 0] if "me_p" in df_sp.columns else df_sp
             total_aptas = len(df_aptas)
 
-            col_rec = "especie_recomendada" if "especie_recomendada" in df_aptas.columns else "especie_ideal"
+            col_rec = (
+                "especie_recomendada"
+                if "especie_recomendada" in df_aptas.columns
+                else "especie_ideal"
+            )
             if col_rec in df_aptas.columns:
                 counts = df_aptas[col_rec].value_counts()
                 for esp, qtd in counts.items():
                     sample = df_aptas[df_aptas[col_rec] == esp].iloc[0]
                     pop = sample.get("nome_popular", esp)
                     sci = sample.get("nome_cientifico", esp)
-                    registros.append({
-                        "slug": slug,
-                        "municipio": mun["label"],
-                        "col_header": mun["col_header"],
-                        "especie": esp,
-                        "nome_popular": pop,
-                        "nome_cientifico": sci,
-                        "quantidade": int(qtd),
-                        "total_aptas": int(total_aptas),
-                        "percentual": float(qtd / total_aptas * 100.0) if total_aptas > 0 else 0.0,
-                    })
+                    registros.append(
+                        {
+                            "slug": slug,
+                            "municipio": mun["label"],
+                            "col_header": mun["col_header"],
+                            "especie": esp,
+                            "nome_popular": pop,
+                            "nome_cientifico": sci,
+                            "quantidade": int(qtd),
+                            "total_aptas": int(total_aptas),
+                            "percentual": float(qtd / total_aptas * 100.0)
+                            if total_aptas > 0
+                            else 0.0,
+                        }
+                    )
         except Exception:
             pass
 
@@ -421,7 +484,11 @@ def gerar_tabela_1_latex(df_calc: pd.DataFrame) -> str:
     total_km = df_calc["total_linear_km"].sum()
 
     # Média ponderada pela extensão
-    media_largura = (df_calc["mean_width"] * df_calc["total_linear_meters"]).sum() / total_m if total_m > 0 else 0.0
+    media_largura = (
+        (df_calc["mean_width"] * df_calc["total_linear_meters"]).sum() / total_m
+        if total_m > 0
+        else 0.0
+    )
     mediana_largura = df_calc["median_width"].median()
     min_largura = df_calc["min_width"].min()
     max_largura = df_calc["max_width"].max()
@@ -448,55 +515,134 @@ def gerar_tabela_1_latex(df_calc: pd.DataFrame) -> str:
     ]
 
     # Seções Medidas
-    row_sec = [formatar_numero_br(data[m]["total_measurements"], 0) if m in data else "—" for m in muns]
-    lines.append(f"        Seções Medidas (unid.)      & {row_sec[0]:<20} & {row_sec[1]:<14} & {row_sec[2]:<18} & {row_sec[3]:<22} & \\textbf{{{formatar_numero_br(total_secoes, 0)}}}        \\\\")
+    row_sec = [
+        formatar_numero_br(data[m]["total_measurements"], 0) if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Seções Medidas (unid.)      & {row_sec[0]:<20} & {row_sec[1]:<14} & {row_sec[2]:<18} & {row_sec[3]:<22} & \\textbf{{{formatar_numero_br(total_secoes, 0)}}}        \\\\"
+    )
 
     # Extensão Linear Total
-    row_ext = [f"{formatar_numero_br(data[m]['total_linear_meters'], 0)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Extensão Linear Total       & {row_ext[0]:<20} & {row_ext[1]:<14} & {row_ext[2]:<18} & {row_ext[3]:<22} & \\textbf{{{formatar_numero_br(total_m, 0)} m}}      \\\\")
+    row_ext = [
+        f"{formatar_numero_br(data[m]['total_linear_meters'], 0)} m"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Extensão Linear Total       & {row_ext[0]:<20} & {row_ext[1]:<14} & {row_ext[2]:<18} & {row_ext[3]:<22} & \\textbf{{{formatar_numero_br(total_m, 0)} m}}      \\\\"
+    )
 
     # Largura Média
-    row_med = [f"{formatar_numero_br(data[m]['mean_width'], 2)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Largura Média ($L_c$)       & {row_med[0]:<20} & {row_med[1]:<14} & {row_med[2]:<18} & {row_med[3]:<22} & \\textbf{{{formatar_numero_br(media_largura, 2)} m}}        \\\\")
+    row_med = [
+        f"{formatar_numero_br(data[m]['mean_width'], 2)} m" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Largura Média ($L_c$)       & {row_med[0]:<20} & {row_med[1]:<14} & {row_med[2]:<18} & {row_med[3]:<22} & \\textbf{{{formatar_numero_br(media_largura, 2)} m}}        \\\\"
+    )
 
     # Largura Mediana
-    row_mdn = [f"{formatar_numero_br(data[m]['median_width'], 2)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Largura Mediana             & {row_mdn[0]:<20} & {row_mdn[1]:<14} & {row_mdn[2]:<18} & {row_mdn[3]:<22} & \\textbf{{{formatar_numero_br(mediana_largura, 2)} m}}        \\\\")
+    row_mdn = [
+        f"{formatar_numero_br(data[m]['median_width'], 2)} m" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Largura Mediana             & {row_mdn[0]:<20} & {row_mdn[1]:<14} & {row_mdn[2]:<18} & {row_mdn[3]:<22} & \\textbf{{{formatar_numero_br(mediana_largura, 2)} m}}        \\\\"
+    )
 
     # Largura Mínima
-    row_min = [f"{formatar_numero_br(data[m]['min_width'], 2)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Largura Mínima              & {row_min[0]:<20} & {row_min[1]:<14} & {row_min[2]:<18} & {row_min[3]:<22} & \\textbf{{{formatar_numero_br(min_largura, 2)} m}}        \\\\")
+    row_min = [
+        f"{formatar_numero_br(data[m]['min_width'], 2)} m" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Largura Mínima              & {row_min[0]:<20} & {row_min[1]:<14} & {row_min[2]:<18} & {row_min[3]:<22} & \\textbf{{{formatar_numero_br(min_largura, 2)} m}}        \\\\"
+    )
 
     # Largura Máxima
-    row_max = [f"{formatar_numero_br(data[m]['max_width'], 2)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Largura Máxima              & {row_max[0]:<20} & {row_max[1]:<14} & {row_max[2]:<18} & {row_max[3]:<22} & \\textbf{{{formatar_numero_br(max_largura, 2)} m}}        \\\\")
+    row_max = [
+        f"{formatar_numero_br(data[m]['max_width'], 2)} m" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Largura Máxima              & {row_max[0]:<20} & {row_max[1]:<14} & {row_max[2]:<18} & {row_max[3]:<22} & \\textbf{{{formatar_numero_br(max_largura, 2)} m}}        \\\\"
+    )
 
     # Desvio Padrão
-    row_std = [f"{formatar_numero_br(data[m]['std_width'], 2)} m" if m in data else "—" for m in muns]
-    lines.append(f"        Desvio Padrão               & {row_std[0]:<20} & {row_std[1]:<14} & {row_std[2]:<18} & {row_std[3]:<22} & —                      \\\\ \\hline")
+    row_std = [
+        f"{formatar_numero_br(data[m]['std_width'], 2)} m" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Desvio Padrão               & {row_std[0]:<20} & {row_std[1]:<14} & {row_std[2]:<18} & {row_std[3]:<22} & —                      \\\\ \\hline"
+    )
 
     # Sem Calçada Física (< 1.0m)
-    row_lt_p = [f"{formatar_numero_br(data[m]['less_than_1m_pct'], 2)}\\%" if m in data else "—" for m in muns]
-    lines.append(f"        Sem Calçada Física          & {row_lt_p[0]:<20} & {row_lt_p[1]:<14} & {row_lt_p[2]:<18} & {row_lt_p[3]:<22} & \\textbf{{{formatar_numero_br(lt_1m_pct_total, 2)}\\%}}        \\\\")
-    row_lt_k = [f"({formatar_numero_br(data[m]['less_than_1m_km'], 2)} km)" if m in data else "—" for m in muns]
-    lines.append(f"        ($L_c < 1,0$m)              & {row_lt_k[0]:<20} & {row_lt_k[1]:<14} & {row_lt_k[2]:<18} & {row_lt_k[3]:<22} & \\textbf{{({formatar_numero_br(lt_1m_km_total, 2)} km)}}     \\\\ \\hline")
+    row_lt_p = [
+        f"{formatar_numero_br(data[m]['less_than_1m_pct'], 2)}\\%" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Sem Calçada Física          & {row_lt_p[0]:<20} & {row_lt_p[1]:<14} & {row_lt_p[2]:<18} & {row_lt_p[3]:<22} & \\textbf{{{formatar_numero_br(lt_1m_pct_total, 2)}\\%}}        \\\\"
+    )
+    row_lt_k = [
+        f"({formatar_numero_br(data[m]['less_than_1m_km'], 2)} km)"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        ($L_c < 1,0$m)              & {row_lt_k[0]:<20} & {row_lt_k[1]:<14} & {row_lt_k[2]:<18} & {row_lt_k[3]:<22} & \\textbf{{({formatar_numero_br(lt_1m_km_total, 2)} km)}}     \\\\ \\hline"
+    )
 
     # Calçadas Reais (>= 1.0m)
-    row_re_p = [f"{formatar_numero_br(data[m]['real_sidewalks_pct'], 2)}\\%" if m in data else "—" for m in muns]
-    lines.append(f"        Calçadas Reais              & {row_re_p[0]:<20} & {row_re_p[1]:<14} & {row_re_p[2]:<18} & {row_re_p[3]:<22} & \\textbf{{{formatar_numero_br(real_pct_total, 2)}\\% }}      \\\\")
-    row_re_k = [f"({formatar_numero_br(data[m]['real_sidewalks_km'], 2)} km)" if m in data else "—" for m in muns]
-    lines.append(f"        ($L_c \\ge 1,0$m)            & {row_re_k[0]:<20} & {row_re_k[1]:<14} & {row_re_k[2]:<18} & {row_re_k[3]:<22} & \\textbf{{({formatar_numero_br(real_km_total, 2)} km)}}    \\\\ \\hline")
+    row_re_p = [
+        f"{formatar_numero_br(data[m]['real_sidewalks_pct'], 2)}\\%"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Calçadas Reais              & {row_re_p[0]:<20} & {row_re_p[1]:<14} & {row_re_p[2]:<18} & {row_re_p[3]:<22} & \\textbf{{{formatar_numero_br(real_pct_total, 2)}\\% }}      \\\\"
+    )
+    row_re_k = [
+        f"({formatar_numero_br(data[m]['real_sidewalks_km'], 2)} km)"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        ($L_c \\ge 1,0$m)            & {row_re_k[0]:<20} & {row_re_k[1]:<14} & {row_re_k[2]:<18} & {row_re_k[3]:<22} & \\textbf{{({formatar_numero_br(real_km_total, 2)} km)}}    \\\\ \\hline"
+    )
 
     # Calçadas Acessíveis (>= 1.5m)
-    row_ac_p = [f"{formatar_numero_br(data[m]['accessible_sidewalks_pct'], 2)}\\%" if m in data else "—" for m in muns]
-    lines.append(f"        Calçadas Acessíveis         & {row_ac_p[0]:<20} & {row_ac_p[1]:<14} & {row_ac_p[2]:<18} & {row_ac_p[3]:<22} & \\textbf{{{formatar_numero_br(acc_pct_total, 2)}\\%}}       \\\\")
-    row_ac_k = [f"({formatar_numero_br(data[m]['accessible_sidewalks_km'], 2)} km)" if m in data else "—" for m in muns]
-    lines.append(f"        ($L_c \\ge 1,5$m)            & {row_ac_k[0]:<20} & {row_ac_k[1]:<14} & {row_ac_k[2]:<18} & {row_ac_k[3]:<22} & \\textbf{{({formatar_numero_br(acc_km_total, 2)} km)}}    \\\\ \\hline")
+    row_ac_p = [
+        f"{formatar_numero_br(data[m]['accessible_sidewalks_pct'], 2)}\\%"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Calçadas Acessíveis         & {row_ac_p[0]:<20} & {row_ac_p[1]:<14} & {row_ac_p[2]:<18} & {row_ac_p[3]:<22} & \\textbf{{{formatar_numero_br(acc_pct_total, 2)}\\%}}       \\\\"
+    )
+    row_ac_k = [
+        f"({formatar_numero_br(data[m]['accessible_sidewalks_km'], 2)} km)"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        ($L_c \\ge 1,5$m)            & {row_ac_k[0]:<20} & {row_ac_k[1]:<14} & {row_ac_k[2]:<18} & {row_ac_k[3]:<22} & \\textbf{{({formatar_numero_br(acc_km_total, 2)} km)}}    \\\\ \\hline"
+    )
 
-    lines.extend([
-        r"    \end{tabular}",
-        r"\end{table}",
-    ])
+    lines.extend(
+        [
+            r"    \end{tabular}",
+            r"\end{table}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -524,25 +670,51 @@ def gerar_tabela_2_latex(df_rad: pd.DataFrame) -> str:
     ]
 
     # MSAVI Médio Geral
-    r_msavi = [formatar_numero_br(data[m]["msavi_ndvi_medio"], 2) if m in data else "—" for m in muns]
-    lines.append(f"        MSAVI / NDVI Médio Geral                   & {r_msavi[0]:<20} & {r_msavi[1]:<15} & {r_msavi[2]:<18} & {r_msavi[3]:<22} & \\textbf{{{formatar_numero_br(msavi_med, 2)}}}            \\\\")
+    r_msavi = [
+        formatar_numero_br(data[m]["msavi_ndvi_medio"], 2) if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        MSAVI / NDVI Médio Geral                   & {r_msavi[0]:<20} & {r_msavi[1]:<15} & {r_msavi[2]:<18} & {r_msavi[3]:<22} & \\textbf{{{formatar_numero_br(msavi_med, 2)}}}            \\\\"
+    )
 
     # Dossel Arbóreo Denso
-    r_denso = [f"{formatar_numero_br(data[m]['dossel_denso_pct'], 2)}\\%" if m in data else "—" for m in muns]
-    lines.append(f"        Dossel Arbóreo Denso ($MSAVI \\ge 0,50$)    & {r_denso[0]:<20} & {r_denso[1]:<15} & {r_denso[2]:<18} & {r_denso[3]:<22} & \\textbf{{{formatar_numero_br(denso_med, 2)}\\%}}         \\\\")
+    r_denso = [
+        f"{formatar_numero_br(data[m]['dossel_denso_pct'], 2)}\\%" if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Dossel Arbóreo Denso ($MSAVI \\ge 0,50$)    & {r_denso[0]:<20} & {r_denso[1]:<15} & {r_denso[2]:<18} & {r_denso[3]:<22} & \\textbf{{{formatar_numero_br(denso_med, 2)}\\%}}         \\\\"
+    )
 
     # Superfícies sem Vegetação
-    r_vagos = [f"{formatar_numero_br(data[m]['superficies_sem_vegetacao_pct'], 2)}\\%" if m in data else "—" for m in muns]
-    lines.append(f"        Superfícies sem Vegetação ($MSAVI < 0,30$) & {r_vagos[0]:<20} & {r_vagos[1]:<15} & {r_vagos[2]:<18} & {r_vagos[3]:<22} & \\textbf{{{formatar_numero_br(vagos_med, 2)}\\%}}         \\\\")
+    r_vagos = [
+        f"{formatar_numero_br(data[m]['superficies_sem_vegetacao_pct'], 2)}\\%"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Superfícies sem Vegetação ($MSAVI < 0,30$) & {r_vagos[0]:<20} & {r_vagos[1]:<15} & {r_vagos[2]:<18} & {r_vagos[3]:<22} & \\textbf{{{formatar_numero_br(vagos_med, 2)}\\%}}         \\\\"
+    )
 
     # Prioridade Média
-    r_prio = [f"{formatar_numero_br(data[m]['indice_prioridade_pi_medio'], 2)} ({data[m]['prioridade_classe']})" if m in data else "—" for m in muns]
-    lines.append(f"        Índice de Prioridade ($PI$) Médio          & {r_prio[0]:<20} & {r_prio[1]:<15} & {r_prio[2]:<18} & {r_prio[3]:<22} & \\textbf{{{formatar_numero_br(prio_med, 2)} ({prio_classe})}} \\\\ \\hline")
+    r_prio = [
+        f"{formatar_numero_br(data[m]['indice_prioridade_pi_medio'], 2)} ({data[m]['prioridade_classe']})"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Índice de Prioridade ($PI$) Médio          & {r_prio[0]:<20} & {r_prio[1]:<15} & {r_prio[2]:<18} & {r_prio[3]:<22} & \\textbf{{{formatar_numero_br(prio_med, 2)} ({prio_classe})}} \\\\ \\hline"
+    )
 
-    lines.extend([
-        r"    \end{tabular}",
-        r"\end{table}",
-    ])
+    lines.extend(
+        [
+            r"    \end{tabular}",
+            r"\end{table}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -554,7 +726,11 @@ def gerar_tabela_3_latex(df_calc: pd.DataFrame, df_met: pd.DataFrame) -> str:
 
     tot_sec = df_calc["total_measurements"].sum()
     tot_cov = df_met["covas_dbscan"].sum()
-    me_mean_total = (df_met["me_p_medio"] * df_met["covas_dbscan"]).sum() / tot_cov if tot_cov > 0 else 0.0
+    me_mean_total = (
+        (df_met["me_p_medio"] * df_met["covas_dbscan"]).sum() / tot_cov
+        if tot_cov > 0
+        else 0.0
+    )
     me_med_total = df_met["me_p_mediano"].median()
     me_min_total = df_met["me_p_min"].min()
     me_max_total = df_met["me_p_max"].max()
@@ -571,29 +747,58 @@ def gerar_tabela_3_latex(df_calc: pd.DataFrame, df_met: pd.DataFrame) -> str:
     ]
 
     # Seções Mapeadas na Calçada
-    r_sec = [formatar_numero_br(d_c[m]["total_measurements"], 0) if m in d_c else "—" for m in muns]
-    lines.append(f"        Seções Mapeadas na Calçada             & {r_sec[0]:<20} & {r_sec[1]:<14} & {r_sec[2]:<18} & {r_sec[3]:<22} & \\textbf{{{formatar_numero_br(tot_sec, 0)}}}        \\\\")
+    r_sec = [
+        formatar_numero_br(d_c[m]["total_measurements"], 0) if m in d_c else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Seções Mapeadas na Calçada             & {r_sec[0]:<20} & {r_sec[1]:<14} & {r_sec[2]:<18} & {r_sec[3]:<22} & \\textbf{{{formatar_numero_br(tot_sec, 0)}}}        \\\\"
+    )
 
     # Covas Isoladas pós-DBSCAN
-    r_cov = [f"\\textbf{{{formatar_numero_br(d_m[m]['covas_dbscan'], 0)}}}" if m in d_m else "—" for m in muns]
-    lines.append(f"        Covas Isoladas pós-DBSCAN (20m)        & {r_cov[0]:<20} & {r_cov[1]:<14} & {r_cov[2]:<18} & {r_cov[3]:<22} & \\textbf{{{formatar_numero_br(tot_cov, 0)}}}           \\\\")
+    r_cov = [
+        f"\\textbf{{{formatar_numero_br(d_m[m]['covas_dbscan'], 0)}}}"
+        if m in d_m
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Covas Isoladas pós-DBSCAN (20m)        & {r_cov[0]:<20} & {r_cov[1]:<14} & {r_cov[2]:<18} & {r_cov[3]:<22} & \\textbf{{{formatar_numero_br(tot_cov, 0)}}}           \\\\"
+    )
 
     # ME_p Média
-    r_mea = [formatar_numero_br(d_m[m]["me_p_medio"], 2) if m in d_m else "—" for m in muns]
-    lines.append(f"        Métrica Espacial Média ($ME_p$)        & {r_mea[0]:<20} & {r_mea[1]:<14} & {r_mea[2]:<18} & {r_mea[3]:<22} & \\textbf{{{formatar_numero_br(me_mean_total, 2)}}}         \\\\")
+    r_mea = [
+        formatar_numero_br(d_m[m]["me_p_medio"], 2) if m in d_m else "—" for m in muns
+    ]
+    lines.append(
+        f"        Métrica Espacial Média ($ME_p$)        & {r_mea[0]:<20} & {r_mea[1]:<14} & {r_mea[2]:<18} & {r_mea[3]:<22} & \\textbf{{{formatar_numero_br(me_mean_total, 2)}}}         \\\\"
+    )
 
     # ME_p Mediana
-    r_mdn = [formatar_numero_br(d_m[m]["me_p_mediano"], 2) if m in d_m else "—" for m in muns]
-    lines.append(f"        Métrica Espacial Mediana               & {r_mdn[0]:<20} & {r_mdn[1]:<14} & {r_mdn[2]:<18} & {r_mdn[3]:<22} & \\textbf{{{formatar_numero_br(me_med_total, 2)}}}         \\\\")
+    r_mdn = [
+        formatar_numero_br(d_m[m]["me_p_mediano"], 2) if m in d_m else "—" for m in muns
+    ]
+    lines.append(
+        f"        Métrica Espacial Mediana               & {r_mdn[0]:<20} & {r_mdn[1]:<14} & {r_mdn[2]:<18} & {r_mdn[3]:<22} & \\textbf{{{formatar_numero_br(me_med_total, 2)}}}         \\\\"
+    )
 
     # ME_p Mínimo / Máximo
-    r_mm = [f"{formatar_numero_br(d_m[m]['me_p_min'], 2)} / {formatar_numero_br(d_m[m]['me_p_max'], 2)}" if m in d_m else "—" for m in muns]
-    lines.append(f"        $ME_p$ Mínimo / $ME_p$ Máximo          & {r_mm[0]:<20} & {r_mm[1]:<14} & {r_mm[2]:<18} & {r_mm[3]:<22} & \\textbf{{{formatar_numero_br(me_min_total, 2)} / {formatar_numero_br(me_max_total, 2)}}} \\\\ \\hline")
+    r_mm = [
+        f"{formatar_numero_br(d_m[m]['me_p_min'], 2)} / {formatar_numero_br(d_m[m]['me_p_max'], 2)}"
+        if m in d_m
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        $ME_p$ Mínimo / $ME_p$ Máximo          & {r_mm[0]:<20} & {r_mm[1]:<14} & {r_mm[2]:<18} & {r_mm[3]:<22} & \\textbf{{{formatar_numero_br(me_min_total, 2)} / {formatar_numero_br(me_max_total, 2)}}} \\\\ \\hline"
+    )
 
-    lines.extend([
-        r"    \end{tabular}",
-        r"\end{table}",
-    ])
+    lines.extend(
+        [
+            r"    \end{tabular}",
+            r"\end{table}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -630,33 +835,75 @@ def gerar_tabela_4_latex(df_met: pd.DataFrame) -> str:
     ]
 
     # Covas Avaliadas
-    r_cov = [formatar_numero_br(data[m]["covas_dbscan"], 0) if m in data else "—" for m in muns]
-    lines.append(f"        Covas Avaliadas pós-DBSCAN              & {r_cov[0]:<20} & {r_cov[1]:<22} & {r_cov[2]:<21} & {r_cov[3]:<22} & \\textbf{{{formatar_numero_br(tot_cov, 0)}}}           \\\\")
+    r_cov = [
+        formatar_numero_br(data[m]["covas_dbscan"], 0) if m in data else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Covas Avaliadas pós-DBSCAN              & {r_cov[0]:<20} & {r_cov[1]:<22} & {r_cov[2]:<21} & {r_cov[3]:<22} & \\textbf{{{formatar_numero_br(tot_cov, 0)}}}           \\\\"
+    )
 
     # Covas Inaptas
-    r_inap = [f"{formatar_numero_br(data[m]['covas_inaptas'], 0)} ({formatar_numero_br(data[m]['covas_inaptas_pct'], 1)}\\%)" if m in data else "—" for m in muns]
-    lines.append(f"        Covas Inaptas ($ME_p = 0$)              & {r_inap[0]:<20} & {r_inap[1]:<22} & {r_inap[2]:<21} & {r_inap[3]:<22} & \\textbf{{{formatar_numero_br(tot_inap, 0)} ({formatar_numero_br(tot_inap_pct, 1)}\\%)}}  \\\\")
+    r_inap = [
+        f"{formatar_numero_br(data[m]['covas_inaptas'], 0)} ({formatar_numero_br(data[m]['covas_inaptas_pct'], 1)}\\%)"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Covas Inaptas ($ME_p = 0$)              & {r_inap[0]:<20} & {r_inap[1]:<22} & {r_inap[2]:<21} & {r_inap[3]:<22} & \\textbf{{{formatar_numero_br(tot_inap, 0)} ({formatar_numero_br(tot_inap_pct, 1)}\\%)}}  \\\\"
+    )
 
     # Covas Aptas
-    r_apt = [f"\\textbf{{{formatar_numero_br(data[m]['covas_aptas'], 0)} ({formatar_numero_br(data[m]['covas_aptas_pct'], 1)}\\%)}}" if m in data else "—" for m in muns]
-    lines.append(f"        Covas Aptas / Viáveis ($ME_p > 0$)      & {r_apt[0]:<20} & {r_apt[1]:<22} & {r_apt[2]:<21} & {r_apt[3]:<22} & \\textbf{{{formatar_numero_br(tot_apt, 0)} ({formatar_numero_br(tot_apt_pct, 1)}\\%)}}  \\\\ \\hline")
+    r_apt = [
+        f"\\textbf{{{formatar_numero_br(data[m]['covas_aptas'], 0)} ({formatar_numero_br(data[m]['covas_aptas_pct'], 1)}\\%)}}"
+        if m in data
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Covas Aptas / Viáveis ($ME_p > 0$)      & {r_apt[0]:<20} & {r_apt[1]:<22} & {r_apt[2]:<21} & {r_apt[3]:<22} & \\textbf{{{formatar_numero_br(tot_apt, 0)} ({formatar_numero_br(tot_apt_pct, 1)}\\%)}}  \\\\ \\hline"
+    )
 
     # Colisão com Poste
-    r_post = [f"{formatar_numero_br(data[m]['colisao_poste'], 0)} ({formatar_numero_br(data[m]['colisao_poste'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)" if m in data and data[m]['covas_dbscan'] > 0 else "—" for m in muns]
-    lines.append(f"        Colisão com Poste ($D_p < 1,5$m)        & {r_post[0]:<20} & {r_post[1]:<22} & {r_post[2]:<21} & {r_post[3]:<22} & \\textbf{{{formatar_numero_br(tot_p, 0)} ({formatar_numero_br(tot_p_pct, 1)}\\%)}}  \\\\")
+    r_post = [
+        f"{formatar_numero_br(data[m]['colisao_poste'], 0)} ({formatar_numero_br(data[m]['colisao_poste'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
+        if m in data and data[m]["covas_dbscan"] > 0
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Colisão com Poste ($D_p < 1,5$m)        & {r_post[0]:<20} & {r_post[1]:<22} & {r_post[2]:<21} & {r_post[3]:<22} & \\textbf{{{formatar_numero_br(tot_p, 0)} ({formatar_numero_br(tot_p_pct, 1)}\\%)}}  \\\\"
+    )
 
     # Colisão com Fiação
-    r_fiac = [f"{formatar_numero_br(data[m]['colisao_fiacao'], 0)} ({formatar_numero_br(data[m]['colisao_fiacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)" if m in data and data[m]['covas_dbscan'] > 0 else "—" for m in muns]
-    lines.append(f"        Colisão com Fiação ($D_{{re}} < 1,5$m)    & {r_fiac[0]:<20} & {r_fiac[1]:<22} & {r_fiac[2]:<21} & {r_fiac[3]:<22} & \\textbf{{{formatar_numero_br(tot_f, 0)} ({formatar_numero_br(tot_f_pct, 1)}\\%)}}  \\\\")
+    r_fiac = [
+        f"{formatar_numero_br(data[m]['colisao_fiacao'], 0)} ({formatar_numero_br(data[m]['colisao_fiacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
+        if m in data and data[m]["covas_dbscan"] > 0
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Colisão com Fiação ($D_{{re}} < 1,5$m)    & {r_fiac[0]:<20} & {r_fiac[1]:<22} & {r_fiac[2]:<21} & {r_fiac[3]:<22} & \\textbf{{{formatar_numero_br(tot_f, 0)} ({formatar_numero_br(tot_f_pct, 1)}\\%)}}  \\\\"
+    )
 
     # Colisão com Tubulação
-    r_tubo = [f"{formatar_numero_br(data[m]['colisao_tubulacao'], 0)} ({formatar_numero_br(data[m]['colisao_tubulacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)" if m in data and data[m]['covas_dbscan'] > 0 else "—" for m in muns]
-    lines.append(f"        Colisão com Tubulação ($D_t < 1,0$m)    & {r_tubo[0]:<20} & {r_tubo[1]:<22} & {r_tubo[2]:<21} & {r_tubo[3]:<22} & \\textbf{{{formatar_numero_br(tot_t, 0)} ({formatar_numero_br(tot_t_pct, 1)}\\%)}}  \\\\ \\hline")
+    r_tubo = [
+        f"{formatar_numero_br(data[m]['colisao_tubulacao'], 0)} ({formatar_numero_br(data[m]['colisao_tubulacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
+        if m in data and data[m]["covas_dbscan"] > 0
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Colisão com Tubulação ($D_t < 1,0$m)    & {r_tubo[0]:<20} & {r_tubo[1]:<22} & {r_tubo[2]:<21} & {r_tubo[3]:<22} & \\textbf{{{formatar_numero_br(tot_t, 0)} ({formatar_numero_br(tot_t_pct, 1)}\\%)}}  \\\\ \\hline"
+    )
 
-    lines.extend([
-        r"    \end{tabular}",
-        r"\end{table}",
-    ])
+    lines.extend(
+        [
+            r"    \end{tabular}",
+            r"\end{table}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -689,7 +936,11 @@ def gerar_tabela_5_latex(df_met: pd.DataFrame, df_pivot: pd.DataFrame) -> str:
             qtd = int(row.get(m, 0))
             apt_mun = data_met[m]["covas_aptas"] if m in data_met else 0
             pct_mun = (qtd / apt_mun * 100.0) if apt_mun > 0 else 0.0
-            r_mun.append(f"{qtd} ({formatar_numero_br(pct_mun, 1)}\\%)" if qtd > 0 else "0 (0\\%)")
+            r_mun.append(
+                f"{qtd} ({formatar_numero_br(pct_mun, 1)}\\%)"
+                if qtd > 0
+                else "0 (0\\%)"
+            )
 
         lines.append(
             f"        \\textit{{{sci}}} & {pop:<21} & {r_mun[0]:<20} & {r_mun[1]:<14} & {r_mun[2]:<18} & {r_mun[3]:<22} & \\textbf{{{tot_sp} ({formatar_numero_br(pct_sp, 1)}\\%)}}  \\\\"
@@ -698,15 +949,22 @@ def gerar_tabela_5_latex(df_met: pd.DataFrame, df_pivot: pd.DataFrame) -> str:
     lines.append(r"        \hline")
 
     # Linha Total Covas Viáveis
-    r_apt = [f"\\textbf{{{formatar_numero_br(data_met[m]['covas_aptas'], 0)}}}" if m in data_met else "—" for m in muns]
+    r_apt = [
+        f"\\textbf{{{formatar_numero_br(data_met[m]['covas_aptas'], 0)}}}"
+        if m in data_met
+        else "—"
+        for m in muns
+    ]
     lines.append(
         f"        \\textbf{{Total Covas Viáveis ($ME_p > 0$)}} &                       & {r_apt[0]:<20} & {r_apt[1]:<14} & {r_apt[2]:<18} & {r_apt[3]:<22} & \\textbf{{{formatar_numero_br(tot_aptas, 0)} (100\\%)}}   \\\\ \\hline"
     )
 
-    lines.extend([
-        r"    \end{tabular}",
-        r"\end{table}",
-    ])
+    lines.extend(
+        [
+            r"    \end{tabular}",
+            r"\end{table}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -723,6 +981,7 @@ def preencher_documento_latex(
     """
     tex = template_tex_content
 
+
 def safe_replace(tex: str, pattern: str, replacement: str, flags: int = 0) -> str:
     """Substitui padrão por replacement de forma segura usando lambda para evitar interpretação de escapes."""
     return re.sub(pattern, lambda _: replacement, tex, flags=flags)
@@ -733,6 +992,7 @@ def substituir_todas_tabelas(tex: str, mapa_tabelas: Dict[str, str]) -> str:
     Substitui cada ambiente \begin{table}[htbp]...\end{table} pelo seu respectivo novo bloco,
     procurando qual label está contido dentro DAQUELE bloco específico.
     """
+
     def repl_block(m: re.Match) -> str:
         bloco = m.group(0)
         for label, novo_codigo in mapa_tabelas.items():
@@ -769,8 +1029,12 @@ def preencher_documento_latex(
     tot_covas_dbscan = df_met["covas_dbscan"].sum()
     tot_inaptas = df_met["covas_inaptas"].sum()
     tot_aptas = df_met["covas_aptas"].sum()
-    tot_inaptas_pct = (tot_inaptas / tot_covas_dbscan * 100.0) if tot_covas_dbscan > 0 else 0.0
-    tot_aptas_pct = (tot_aptas / tot_covas_dbscan * 100.0) if tot_covas_dbscan > 0 else 0.0
+    tot_inaptas_pct = (
+        (tot_inaptas / tot_covas_dbscan * 100.0) if tot_covas_dbscan > 0 else 0.0
+    )
+    tot_aptas_pct = (
+        (tot_aptas / tot_covas_dbscan * 100.0) if tot_covas_dbscan > 0 else 0.0
+    )
 
     # 1. Mapa de substituição das 5 Tabelas
     mapa_tabelas = {
@@ -780,7 +1044,9 @@ def preencher_documento_latex(
         "tab:res_interferencias_infra": gerar_tabela_4_latex(df_met),
     }
     if not df_pivot.empty:
-        mapa_tabelas["tab:res_especies_recomendadas"] = gerar_tabela_5_latex(df_met, df_pivot)
+        mapa_tabelas["tab:res_especies_recomendadas"] = gerar_tabela_5_latex(
+            df_met, df_pivot
+        )
 
     tex = substituir_todas_tabelas(tex, mapa_tabelas)
 
@@ -827,7 +1093,12 @@ def preencher_documento_latex(
         )
 
     # Parágrafos da Seção 2 (Radiometria: São Silvano, Shell, Litorâneo, Ilha do Frade)
-    if "São Silvano" in d_r and "Shell" in d_r and "Litorâneo" in d_r and "Ilha do Frade" in d_r:
+    if (
+        "São Silvano" in d_r
+        and "Shell" in d_r
+        and "Litorâneo" in d_r
+        and "Ilha do Frade" in d_r
+    ):
         r_ss = d_r["São Silvano"]
         r_sh = d_r["Shell"]
         r_lit = d_r["Litorâneo"]
@@ -835,14 +1106,14 @@ def preencher_documento_latex(
 
         tex = safe_replace(
             tex,
-            r"registra o menor MSAVI/NDVI médio \(\$\d+[\.,]\d+\$\) e o maior Índice de Prioridade de Arborização \(\$PI = \d+[\.,]\d+\$\), apresentando \d+[\.,]\d+\\% de sua extensão territorial desprovida de vegetação significativa e apenas \d+[\.,]\d+\\% de cobertura de dossel arbóreo denso",
-            f"registra o menor MSAVI/NDVI médio (${formatar_numero_br(r_ss['msavi_ndvi_medio'], 2)}$) e o maior Índice de Prioridade de Arborização ($PI = {formatar_numero_br(r_ss['indice_prioridade_pi_medio'], 2)}$), apresentando {formatar_numero_br(r_ss['superficies_sem_vegetacao_pct'], 2)}\\% de sua extensão territorial desprovida de vegetação significativa e apenas {formatar_numero_br(r_ss['dossel_denso_pct'], 2)}\\% de cobertura de dossel arbóreo denso",
+            r"registra o menor MSAVI/NDVI médio \(\$\d+[\.,]\d+\$\) e o maior Índice de Prioridade de Arborização \(\$PI = \d+[\.,]\d+\$\), apresentando \$?\d+[\.,]\d+\\?\%?\$? de sua extensão territorial desprovida de vegetação significativa e apenas \$?\d+[\.,]\d+\\?\%?\$? de cobertura de dossel arbóreo denso",
+            f"registra o menor MSAVI/NDVI médio (${formatar_numero_br(r_ss['msavi_ndvi_medio'], 2)}$) e o maior Índice de Prioridade de Arborização ($PI = {formatar_numero_br(r_ss['indice_prioridade_pi_medio'], 2)}$), apresentando ${formatar_numero_br(r_ss['superficies_sem_vegetacao_pct'], 2)}\\%$ de sua extensão territorial desprovida de vegetação significativa e apenas ${formatar_numero_br(r_ss['dossel_denso_pct'], 2)}\\%$ de cobertura de dossel arbóreo denso",
         )
 
         tex = safe_replace(
             tex,
-            r"com \d+[\.,]\d+\\% de superfícies desprovidas de cobertura vegetal e prioridade moderada \(\$PI = \d+[\.,]\d+\$\)\. Em contrapartida, os bairros Litorâneo \(São Mateus\) e Ilha do Frade \(Vitória\) demonstram maior presença de vegetação consolidada, com \d+[\.,]\d+\\% e \d+[\.,]\d+\\% de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica \(\$PI = \d+[\.,]\d+\$ e \$PI = \d+[\.,]\d+\$\)",
-            f"com {formatar_numero_br(r_sh['superficies_sem_vegetacao_pct'], 2)}\\% de superfícies desprovidas de cobertura vegetal e prioridade moderada ($PI = {formatar_numero_br(r_sh['indice_prioridade_pi_medio'], 2)}$). Em contrapartida, os bairros Litorâneo (São Mateus) e Ilha do Frade (Vitória) demonstram maior presença de vegetação consolidada, com {formatar_numero_br(r_lit['dossel_denso_pct'], 2)}\\% e {formatar_numero_br(r_if['dossel_denso_pct'], 2)}\\% de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica ($PI = {formatar_numero_br(r_lit['indice_prioridade_pi_medio'], 2)}$ e $PI = {formatar_numero_br(r_if['indice_prioridade_pi_medio'], 2)}$)",
+            r"com \$?\d+[\.,]\d+\\?\%?\$? de superfícies desprovidas de cobertura vegetal e prioridade moderada \(\$PI = \d+[\.,]\d+\$\)\. Em contrapartida, os bairros Litorâneo \(São Mateus\) e Ilha do Frade \(Vitória\) demonstram maior presença de vegetação consolidada, com \$?\d+[\.,]\d+\\?\%?\$? e \$?\d+[\.,]\d+\\?\%?\$? de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica \(\$PI = \d+[\.,]\d+\$ e \$PI = \d+[\.,]\d+\$\)",
+            f"com ${formatar_numero_br(r_sh['superficies_sem_vegetacao_pct'], 2)}\\%$ de superfícies desprovidas de cobertura vegetal e prioridade moderada ($PI = {formatar_numero_br(r_sh['indice_prioridade_pi_medio'], 2)}$). Em contrapartida, os bairros Litorâneo (São Mateus) e Ilha do Frade (Vitória) demonstram maior presença de vegetação consolidada, com ${formatar_numero_br(r_lit['dossel_denso_pct'], 2)}\\%$ e ${formatar_numero_br(r_if['dossel_denso_pct'], 2)}\\%$ de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica ($PI = {formatar_numero_br(r_lit['indice_prioridade_pi_medio'], 2)}$ e $PI = {formatar_numero_br(r_if['indice_prioridade_pi_medio'], 2)}$)",
         )
 
     # Parágrafo da Seção 3 (Redução DBSCAN e covas consolidadas)
@@ -972,7 +1243,9 @@ def executar_consolidacao(
             f.write(filled_tex)
         print(f"  [OK] Cópia em src/export: {src_export_tex}")
     else:
-        print(f"  [AVISO] Template base não encontrado em {tpl_path}. Pulo da geração LaTeX.")
+        print(
+            f"  [AVISO] Template base não encontrado em {tpl_path}. Pulo da geração LaTeX."
+        )
         filled_tex = ""
 
     print("\n" + "=" * 80)

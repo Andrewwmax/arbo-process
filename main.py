@@ -9,6 +9,7 @@ Uso:
 """
 
 import sys
+import json
 import argparse
 import rasterio
 import pandas as pd
@@ -83,6 +84,8 @@ from src.preprocessing.candidate_mask import (
     save_candidate_centroids_artifact,
     export_masked_ndvi_tif,
     preprocess_and_normalize_spectral_raster,
+    crop_raster_by_polygon,
+    compute_radiometric_statistics_from_raster,
 )
 from src.preprocessing.spatial_clustering import (
     cluster_vacant_centroids,
@@ -493,6 +496,51 @@ def run_pipeline(
     )
     priority_gpkg_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}_{spec_idx.lower()}.gpkg")
     export_priority_heatmap_vector(vagos_gdf, priority_tif_path, priority_gpkg_path)
+
+    # Geração do Raster Específico do Bairro para Cálculo de Estatísticas Radiométricas
+    bairro_gpkg_file = paths.get("bairro_gpkg")
+    if bairro_gpkg_file and Path(bairro_gpkg_file).exists():
+        try:
+            logger.info("Gerando rasters específicos recortados pelo bairro para cálculo de estatísticas radiométricas...")
+            # 1. Raster de vegetação recortado exclusivamente para estatísticas do bairro
+            bairro_veg_stat_path = indices_output_dir / f"{Path(paths['raster_tif']).stem}_bairro_estatisticas.tif"
+            crop_raster_by_polygon(
+                raster_path=paths["raster_tif"],
+                polygon_path=bairro_gpkg_file,
+                output_path=bairro_veg_stat_path,
+                crop=True,
+            )
+
+            # 2. Raster de prioridade recortado exclusivamente pelo bairro
+            bairro_prio_stat_path = get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_bairro_estatisticas_{municipio_slug}_{spec_idx.lower()}.tif"
+            crop_raster_by_polygon(
+                raster_path=priority_tif_path,
+                polygon_path=bairro_gpkg_file,
+                output_path=bairro_prio_stat_path,
+                crop=True,
+            )
+
+            # 3. Cálculo das estatísticas radiométricas sobre a área exata do bairro
+            rad_stats = compute_radiometric_statistics_from_raster(
+                veg_raster_path=bairro_veg_stat_path,
+                priority_raster_path=bairro_prio_stat_path,
+                municipio_slug=municipio_slug,
+                spectral_index=spec_idx,
+            )
+            rad_json_file = run_output_dir / "estatisticas_radiometricas.json"
+            with open(rad_json_file, "w", encoding="utf-8") as f:
+                json.dump(rad_stats, f, indent=2, ensure_ascii=False)
+
+            logger.runtime(
+                f"[Estatísticas Radiométricas - Bairro {municipio_slug.upper()}] "
+                f"Pixels Válidos: {rad_stats['total_pixels_validos']} | "
+                f"{spec_idx} Médio: {rad_stats['msavi_ndvi_medio']} | "
+                f"Dossel Denso: {rad_stats['dossel_denso_pct']}% | "
+                f"Vazios/Sem Veg: {rad_stats['superficies_sem_vegetacao_pct']}% | "
+                f"Prioridade PI Média: {rad_stats['indice_prioridade_pi_medio']}"
+            )
+        except Exception as e:
+            logger.warning(f"Não foi possível gerar raster específico do bairro para estatísticas: {e}")
 
     # -------------------------------------------------------------------------
     # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura

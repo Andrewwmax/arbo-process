@@ -441,3 +441,144 @@ def save_candidate_centroids_artifact(
     logger.info(f"Artefato físico salvo: {output_path}")
     return str(output_path)
 
+
+def crop_raster_by_polygon(
+    raster_path: Union[str, Path],
+    polygon_path: Union[str, Path],
+    output_path: Union[str, Path],
+    crop: bool = True,
+    nodata: Optional[float] = None,
+    all_touched: bool = False,
+) -> Path:
+    """
+    Recorta e mascara um raster GeoTIFF a partir de uma camada vetorial (ex: bairro_real.gpkg).
+    Garante que os pixels externos ao polígono sejam preenchidos com NoData.
+    Se crop=True, a extensão (bounding box) é ajustada ao envelope do polígono.
+    Preserva CRS, transform espacial e metadados.
+    """
+    raster_path = Path(raster_path)
+    polygon_path = Path(polygon_path)
+    output_path = Path(output_path)
+
+    if not raster_path.exists():
+        raise FileNotFoundError(f"Raster de entrada não encontrado: {raster_path}")
+    if not polygon_path.exists():
+        raise FileNotFoundError(f"Vetor de polígono não encontrado: {polygon_path}")
+
+    gdf = gpd.read_file(polygon_path)
+    if gdf.empty:
+        logger.warning(f"[crop_raster_by_polygon] Vetor vazio em: {polygon_path}. Copiando sem recorte.")
+        import shutil
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(raster_path, output_path)
+        return output_path
+
+    with rasterio.open(raster_path) as src:
+        # Reprojeta para o CRS do raster se necessário
+        if gdf.crs is not None and src.crs is not None and gdf.crs != src.crs:
+            gdf = gdf.to_crs(src.crs)
+
+        shapes = [geom for geom in gdf.geometry if geom is not None and not geom.is_empty]
+        if not shapes:
+            logger.warning(f"[crop_raster_by_polygon] Nenhuma geometria válida em {polygon_path}.")
+            import shutil
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(raster_path, output_path)
+            return output_path
+
+        effective_nodata = nodata if nodata is not None else src.nodata
+        if effective_nodata is None or (isinstance(effective_nodata, float) and np.isnan(effective_nodata)):
+            if np.issubdtype(src.dtypes[0], np.floating):
+                effective_nodata = np.nan
+            else:
+                effective_nodata = 0
+
+        out_image, out_transform = rasterio_mask(
+            src,
+            shapes,
+            crop=crop,
+            nodata=effective_nodata,
+            all_touched=all_touched,
+        )
+
+        out_profile = src.profile.copy()
+        out_profile.update({
+            "height": out_image.shape[1],
+            "width": out_image.shape[2],
+            "transform": out_transform,
+            "nodata": effective_nodata,
+            "compress": "lzw",
+        })
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(output_path, "w", **out_profile) as dst:
+        dst.write(out_image)
+
+    logger.info(
+        f"[crop_raster_by_polygon] Raster recortado com sucesso por {polygon_path.name}: {output_path} "
+        f"({out_image.shape[2]}x{out_image.shape[1]} px)"
+    )
+    return output_path
+
+
+def compute_radiometric_statistics_from_raster(
+    veg_raster_path: Union[str, Path],
+    priority_raster_path: Optional[Union[str, Path]] = None,
+    municipio_slug: Optional[str] = None,
+    spectral_index: str = "MSAVI",
+) -> dict:
+    """
+    Calcula as estatísticas radiométricas a partir de um raster GeoTIFF recortado pelo bairro:
+    - total_pixels_validos
+    - msavi_ndvi_medio
+    - dossel_denso_pct (>= 0.50)
+    - superficies_sem_vegetacao_pct (< 0.30)
+    - indice_prioridade_pi_medio (se priority_raster_path fornecido)
+    """
+    veg_path = Path(veg_raster_path)
+    if not veg_path.exists():
+        raise FileNotFoundError(f"Raster de vegetação não encontrado: {veg_path}")
+
+    with rasterio.open(veg_path) as src:
+        arr = src.read(1)
+        nodata = src.nodata
+        valid = arr[arr != nodata] if nodata is not None else arr
+        valid = valid[~np.isnan(valid)]
+
+    if len(valid) == 0:
+        logger.warning(f"Nenhum pixel válido encontrado em: {veg_path}")
+        return {
+            "municipio_slug": municipio_slug or "",
+            "spectral_index": spectral_index,
+            "total_pixels_validos": 0,
+            "msavi_ndvi_medio": float("nan"),
+            "dossel_denso_pct": float("nan"),
+            "superficies_sem_vegetacao_pct": float("nan"),
+            "indice_prioridade_pi_medio": float("nan"),
+        }
+
+    veg_mean = float(valid.mean())
+    denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
+    vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+
+    prio_mean = float("nan")
+    if priority_raster_path and Path(priority_raster_path).exists():
+        with rasterio.open(priority_raster_path) as p_src:
+            p_arr = p_src.read(1)
+            p_nodata = p_src.nodata
+            p_valid = p_arr[p_arr != p_nodata] if p_nodata is not None else p_arr
+            p_valid = p_valid[~np.isnan(p_valid)]
+            if len(p_valid) > 0:
+                prio_mean = float(p_valid.mean())
+
+    stats = {
+        "municipio_slug": municipio_slug or "",
+        "spectral_index": spectral_index,
+        "total_pixels_validos": int(len(valid)),
+        "msavi_ndvi_medio": round(veg_mean, 4),
+        "dossel_denso_pct": round(denso_pct, 2),
+        "superficies_sem_vegetacao_pct": round(vagos_pct, 2),
+        "indice_prioridade_pi_medio": round(prio_mean, 2) if not np.isnan(prio_mean) else float("nan"),
+    }
+    return stats
+

@@ -2,6 +2,46 @@
 
 O presente capítulo apresenta os resultados empíricos obtidos a partir da aplicação da suíte computacional geoespacial \textit{arbo-process} sobre as bases geográficas dos quatro bairros de estudo selecionados no Estado do Espírito Santo: Bairro Litorâneo (São Mateus), Bairro São Silvano (Colatina), Bairro Shell (Linhares) e Ilha do Frade (Vitória). As análises integram o processamento digital de imagens multiespectrais orbitais (sensor WPM/CBERS-4A de 2,0 metros), a análise vetorial contínua da largura de calçadas, a modelagem numérica da Métrica Espacial de aptidão física ($ME_p$), a exclusão binária por buffers de infraestrutura cinza tridimensional e a recomendação automatizada de espécies nativas da Mata Atlântica capixaba pelo motor de regras botânicas.
 
+\section{Parâmetros de Entrada e Cenário de Testes Padronizado} \label{sec:res_parametros_cenario}
+
+Para assegurar a comparabilidade metodológica e a reprodutibilidade dos resultados entre realidades socioespaciais distintas, estabeleceu-se um cenário de testes padronizado e homogêneo. Todos os quatro bairros foram processados sob o mesmo conjunto de parâmetros regulamentares e pesos matemáticos, definidos a partir do arquivo central de configuração de ambiente (\texttt{.env}) da suíte \textit{arbo-process}, sem aplicação de ajustes discricionários \textit{ad hoc} por localidade.
+
+A Tabela~\ref{tab:res_parametros_cenario} consolida as principais variáveis de entrada, seus valores padronizados adotados nas simulações e o respectivo papel desempenhado em cada estágio do pipeline computacional.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Parâmetros de configuração e variáveis de entrada padronizadas para o cenário de testes.}
+    \label{tab:res_parametros_cenario}
+    \begin{tabular}{lcp{8.0cm}}
+        \hline
+        \textbf{Identificador (.env)}    & \textbf{Valor} & \textbf{Função e Efeito no Pipeline}                                                                     \\ \hline
+        \texttt{ARBO\_DEFAULT\_CRS}      & EPSG:31984     & Projeção SIRGAS 2000 / UTM 24S para cálculo de distâncias euclidianas métricas reais.                    \\
+        \texttt{ARBO\_SPECTRAL\_INDEX}   & MSAVI / NDVI   & Índice para segmentação de vegetação sobre imagens CBERS-4A WPM (2,0m).                                  \\
+        \texttt{ARBO\_MAX\_NDVI}         & 0,30           & Pixels com índice inferior a 0,30 sobre calçadas são delimitados como covas vagas.                       \\
+        \texttt{ARBO\_SAMPLE\_DISTANCE}  & 2,0 m          & Intervalo fixo de projeção de seções normais no esqueleto de Voronoi (\texttt{width\_analysis}).         \\
+        \texttt{ARBO\_MIN\_SIDEWALK}     & 1,50 m         & Limiar mínimo de acessibilidade da NBR 9050 ($Norm(L_c) = 0$ se $L_c < 1,50$m).                          \\
+        \texttt{ARBO\_IDEAL\_SIDEWALK}   & 2,50 m         & Patamar ótimo de calçada para pontuação máxima da componente de circulação ($Norm(L_c) = 1$).            \\
+        \texttt{ARBO\_DBSCAN\_RADIUS}    & 20,0 m         & Distância mínima linear entre covas consecutivas para evitar sobreposição de copas.                      \\
+        \texttt{ARBO\_FOCAL\_WINDOW}     & 15 pixels      & Janela móvel ($\approx 30\text{m} \times 30\text{m}$) para cômputo do mapa de prioridade térmica ($PI$). \\
+        \texttt{ARBO\_WEIGHT\_SIDEWALK}  & 0,40           & Peso preponderante da acessibilidade de pedestres na Métrica Espacial ($ME_p$).                          \\
+        \texttt{ARBO\_WEIGHT\_POST}      & 0,30           & Peso da distância a postes de iluminação e sustentação de redes na $ME_p$.                               \\
+        \texttt{ARBO\_WEIGHT\_POWER}     & 0,30           & Peso da distância à projeção ortogonal dos cabos aéreos na $ME_p$.                                       \\
+        \texttt{ARBO\_BUFFER\_POSTE}     & 1,50 m         & Raio de exclusão em torno de postes; intersecção impõe descarte binário ($ME_p = 0$).                    \\
+        \texttt{ARBO\_BUFFER\_FIACAO}    & 1,50 m         & Faixa de exclusão sob fiação de alta densidade; intersecção zera a pontuação ($ME_p = 0$).               \\
+        \texttt{ARBO\_BUFFER\_TUBULACAO} & 1,00 m         & Faixa de exclusão sobre dutos de água/esgoto para prevenção de danos mecânicos.                          \\
+        \texttt{ARBO\_BUFFER\_BUEIRO}    & 5,00 m         & Zona de amortecimento pluvial para exclusão de espécies caducifólias decíduas.                           \\
+        \texttt{ARBO\_MAX\_TREE\_HEIGHT} & 5,00 m         & Altura limite da espécie nativa quando houver rede elétrica aérea ativa adjacente.                       \\ \hline
+    \end{tabular}
+\end{table}
+
+A calibração dos parâmetros apresentados na Tabela~\ref{tab:res_parametros_cenario} exerce controle direto sobre os resultados obtidos em cada etapa do processamento:
+\begin{enumerate}
+    \item \textbf{Corte Espectral de Cobertura ($NDVI < 0,30$):} Ao estipular $0,30$ como limiar superior para a identificação de vazios, o algoritmo assegura que nenhum dossel arbóreo ou arbustivo pré-existente seja contabilizado erroneamente como espaço de plantio, prevenindo superestimações na demanda de arborização;
+    \item \textbf{Acessibilidade e Geometria de Calçadas ($1,50$ m e $2,50$ m):} A atribuição de peso preponderante ($w_1 = 0,40$) associada ao limiar de corte rígido em $1,50$ metros reflete a prioridade dada ao pedestre pela NBR 9050. Calçadas com largura inferior a $1,50$ metros sofrem anulação imediata na componente de circulação, o que explica a elevada taxa de rejeição observada em bairros com traçado histórico estreito (como São Silvano);
+    \item \textbf{Agrupamento Espacial por Densidade (DBSCAN com $\epsilon = 20,0$ m):} Este parâmetro atua como o principal redutor de dimensionalidade da pesquisa. Em vez de tratar cada pixel de $2,0$ metros como uma cova independente (o que geraria adensamentos inviáveis com árvores a cada dois metros), o DBSCAN seleciona estritamente uma única cova representativa por agrupamento viário, garantindo espaçamento arborizado esteticamente equilibrado e ecologicamente sustentável;
+    \item \textbf{Buffers de Exclusão Rígida e Regras Botânicas:} Os raios rígidos de $1,50$ metros (postes e fiação) e $1,00$ metro (tubulações subterrâneas) exercem uma penalização binária multiplicativa ($\prod C_i$). A incidência da cova sobre essas zonas zera sumariamente a pontuação ($ME_p = 0$). Para as covas que permanecem viáveis, a presença de redes suspensas a menos de 5 metros de distância ativa a restrição botânica de porte, impondo a escolha de espécies com altura máxima $\le 5,0$ metros e sistema radicular profundo não agressivo, o que justifica a predominância das espécies *Cabralea canjerana* e *Gochnatia polymorpha* nos resultados finais.
+\end{enumerate}
+
 \section{Base Cartográfica e Geometria das Calçadas} \label{sec:res_base_cartografica}
 
 A determinação contínua da largura local das calçadas ($L_c$) constitui o parâmetro geométrico fundamental para avaliar a acessibilidade de pedestres conforme as diretrizes da norma ABNT NBR 9050 e delimitar a viabilidade física de abertura de covas de plantio. Por meio do módulo computacional \texttt{width\_analysis}, executou-se a extração do eixo central dos polígonos de calçada via algoritmo de Esqueleto por Eixo Medial de Voronoi (\textit{Voronoi Medial Axis Skeleton}), seguido de amostragem transversal contínua a cada $2,0$ metros ao longo da malha viária dos quatro municípios.
@@ -94,16 +134,35 @@ Como produto diagnóstico complementar, o módulo \texttt{priority\_heatmap.py} 
         \hline
         \textbf{Parâmetro Radiométrico}            & \textbf{São Silvano} & \textbf{Shell}  & \textbf{Litorâneo} & \textbf{Ilha do Frade} & \textbf{Total / Méd.}    \\
         .                                          & (Colatina)           & (Linhares)      & (São Mateus)       & (Vitória)              & \textbf{Metropolitano}   \\ \hline
-        MSAVI / NDVI Médio Geral                   & 0,20                 & 0,18            & 0,57               & -0,03                  & \textbf{0,23}            \\
-        Dossel Arbóreo Denso ($MSAVI \ge 0,50$)    & 11,14\%              & 10,65\%         & 72,97\%            & 8,80\%                 & \textbf{25,89\%}         \\
-        Superfícies sem Vegetação ($MSAVI < 0,30$) & 64,68\%              & 75,44\%         & 14,44\%            & 85,99\%                & \textbf{60,14\%}         \\
-        Índice de Prioridade ($PI$) Médio          & 0,51 (Alta)          & 0,53 (Alta)     & 0,25 (Baixa)       & 0,52 (Alta)            & \textbf{0,45 (Moderada)} \\ \hline
+        MSAVI / NDVI Médio Geral                   & 0,12                 & 0,18            & 0,44               & 0,35                   & \textbf{0,27}            \\
+        Dossel Arbóreo Denso ($MSAVI \ge 0,50$)    & 6,76\%               & 10,64\%         & 45,40\%            & 35,75\%                & \textbf{24,64\%}         \\
+        Superfícies sem Vegetação ($MSAVI < 0,30$) & 79,31\%              & 75,45\%         & 30,31\%            & 43,74\%                & \textbf{57,20\%}         \\
+        Índice de Prioridade ($PI$) Médio          & 0,60 (Alta)          & 0,53 (Alta)     & 0,38 (Moderada)    & 0,36 (Moderada)        & \textbf{0,47 (Moderada)} \\ \hline
     \end{tabular}
 \end{table}
 
-Os resultados radiométricos expostos na Tabela~\ref{tab:res_ndvi_prioridade} evidenciam uma acentuada disparidade ambiental entre os bairros estudados. O bairro São Silvano (Colatina) registra o menor MSAVI/NDVI médio ($0,14$) e o maior Índice de Prioridade de Arborização ($PI = 0,53$), apresentando $74,48\%$ de sua extensão territorial desprovida de vegetação significativa e apenas $11,66\%$ de cobertura de dossel arbóreo denso, caracterizando uma zona crítica de vulnerabilidade microclimática urbana.
+Os resultados radiométricos expostos na Tabela~\ref{tab:res_ndvi_prioridade} evidenciam uma acentuada disparidade ambiental entre os bairros estudados. O bairro São Silvano (Colatina) registra o menor MSAVI/NDVI médio ($0,12$) e o maior Índice de Prioridade de Arborização ($PI = 0,60$), apresentando $79,31\%$ de sua extensão territorial desprovida de vegetação significativa e apenas $6,76\%$ de cobertura de dossel arbóreo denso, caracterizando uma zona crítica de vulnerabilidade microclimática urbana.
 
-O bairro Shell (Linhares) também apresenta forte déficit arbóreo, com $72,97\%$ de superfícies desprovidas de cobertura vegetal e prioridade moderada ($PI = 0,47$). Em contrapartida, os bairros Litorâneo (São Mateus) e Ilha do Frade (Vitória) demonstram maior presença de vegetação consolidada, com $32,36\%$ e $37,72\%$ de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica ($PI = 0,46$ e $PI = 0,33$). O mapa de calor contínuo de prioridade de intervenção é detalhado na Figura~\ref{fig:res_prioridade_termica}.
+O bairro Shell (Linhares) também apresenta forte déficit arbóreo, com $75,45\%$ de superfícies desprovidas de cobertura vegetal e prioridade moderada ($PI = 0,53$). Em contrapartida, os bairros Litorâneo (São Mateus) e Ilha do Frade (Vitória) demonstram maior presença de vegetação consolidada, com $45,40\%$ e $35,75\%$ de dossel arbóreo denso, respectivamente, resultando nos menores índices de prioridade térmica ($PI = 0,38$ e $PI = 0,36$). O mapa de calor contínuo de prioridade de intervenção é detalhado na Figura~\ref{fig:res_prioridade_termica}.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Mapa diagnóstico de calor do Índice de Prioridade de Arborização ($PI$) por estatística focal}
+    \label{fig:res_prioridade_termica}
+    % DIRETRIZES DE CONFECÇÃO DA FIGURA:
+    % - Layout: Painel quádruplo contendo os mapas diagnósticos de calor de prioridade de intervenção arbórea nos 4 bairros.
+    % - Modelo de Renderização Raster (Focal Filter 15x15 pixels ~ 30x30m):
+    %   * Superfície contínua de gradiente térmico/déficit vegetativo (PI normalizado de 0.0 a 1.0).
+    %   * Paleta de Cores Divergente/Térmica (YlOrRd ou Jet adaptado):
+    %     - Baixa Prioridade (PI 0.0 - 0.3): Azul/Verde claro (#00994C) -> Zonas com boa arborização (ex: Ilha do Frade).
+    %     - Moderada Prioridade (PI 0.3 - 0.6): Amarelo (#FFFF00) -> Zonas de adensamento intermediário.
+    %     - Alta Prioridade (PI 0.6 - 0.8): Laranja (#FF8000) -> Déficit elevado.
+    %     - Prioridade Crítica (PI 0.8 - 1.0): Vermelho Vivo (#FF0000) -> Zonas críticas desprovidas de sombras (ex: São Silvano).
+    % - Transparência: Camada de mapa de calor com 40% de opacidade sobreposta ao ortofoto/satélite base para manter o contexto urbano viário visível.
+    \includegraphics[width=0.95\textwidth]{Figuras/mapa_prioridade_arborizacao_bairros.png}
+    \legend{Mapa de calor espacial do Índice de Prioridade de Arborização ($PI \in [0.0, 1.0]$) derivado de estatística focal de vizinhança ($15 \times 15$ pixels), identificando visualmente os setores urbanos de maior déficit vegetal para direcionamento de investimentos públicos.}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
 
 \section{Aptidão Espacial para Arborização ($ME_p$) e DBSCAN} \label{sec:res_metrica_espacial}
 
@@ -135,6 +194,25 @@ O comportamento dos resultados de $ME_p$ reflete diretamente a ponderação esta
     \item Em contrapartida, em São Silvano (Colatina) e no Litorâneo (São Mateus), a média de calçadas estreitas ($1,35$ m e $1,43$ m) operou próxima ao limiar inferior de penalização de $1,50$ m, mantendo as pontuações médias da Métrica Espacial situadas na faixa de $75,85$ a $78,37$, dependentes primariamente do afastamento de postes e da fiação para auferir pontuação.
 \end{enumerate}
 
+A espacialização das covas isoladas graduadas pela pontuação de aptidão $ME_p$ é ilustrada na Figura~\ref{fig:res_metrica_espacial}.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Mapa temático da Métrica Espacial de aptidão física ($ME_p$) pós-agrupamento espacial DBSCAN}
+    \label{fig:res_metrica_espacial}
+    % DIRETRIZES DE CONFECÇÃO DA FIGURA:
+    % - Layout: Painel quádruplo exibindo a distribuição vetorial dos centroides de covas vagas nos 4 bairros pós-filtragem DBSCAN (raio de 20m).
+    % - Simbologia dos Pontos (Centroides de Cova):
+    %   * Pontos circulares com diâmetro proporcional ou cor categorizada pela pontuação da Métrica Espacial (ME_p 0 a 100):
+    %     - Inapto (ME_p = 0): Marcador "X" ou círculo pequeno em Vermelho/Cinza (#808080) -> Excluídos.
+    %     - Baixa Aptidão (1 <= ME_p <= 39): Círculo Amarelo (#FFD700).
+    %     - Moderada Aptidão (40 <= ME_p <= 69): Círculo Laranja-esverdeado (#9ACD32).
+    %     - Alta Aptidão (70 <= ME_p <= 100): Círculo maior em Verde Vivo (#00FF00).
+    % - Destaque de Espaçamento DBSCAN: Mostrar a distribuição linear ordenada ao longo das ruas com espaçamento regular mínimo de 20 metros entre covas.
+    \includegraphics[width=0.95\textwidth]{Figuras/mapa_metrica_espacial_bairros.png}
+    \legend{Mapeamento espacial dos centroides de covas vagas amostrados a cada 20 metros por agrupamento DBSCAN, categorizados pelas quatro classes de aptidão física da Métrica Espacial ($ME_p$).}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
 
 \section{Matriz de Decisão e Exclusão por Infraestrutura Cinza} \label{sec:res_matriz_decisao}
 
@@ -165,6 +243,27 @@ Os resultados empíricos da Tabela~\ref{tab:res_interferencias_infra} revelam um
     \item A altíssima taxa de proximidade com tubulações de água e esgoto ($95,6\%$ das covas a menos de $1,0$ m da rede subterrânea) demonstra que o subsolo viário brasileiro é densamente ocupado sob os passeios. Todavia, a Matriz de Decisão atua de forma inteligente: em vez de eliminar todas as covas próximas a tubulações, o modelo admite o plantio desde que a espécie selecionada apresente raiz pivotante profunda de baixa agressividade mecânica, permitindo que $571$ covas (63,0\%) fossem preservadas e liberadas para arborização.
 \end{enumerate}
 
+A sobreposição cartográfica dos buffers de exclusão é ilustrada na Figura~\ref{fig:res_matriz_decisao}.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Mapa de sobreposição vetorial dos buffers de exclusão rígida 2D/3D da Matriz de Decisão}
+    \label{fig:res_matriz_decisao}
+    % DIRETRIZES DE CONFECÇÃO DA FIGURA:
+    % - Layout: Detalhamento cartográfico tridimensional / 2D em escala aproximada 1:500 focando em um cruzamento urbano típico.
+    % - Representação dos Buffers de Exclusão Rígida:
+    %   * Postes de Energia: Polígonos de buffer circular com raio de 1,5m em cor Vermelha semitransparente (opacidade 30%) com contorno vermelho contínuo.
+    %   * Fiação Elétrica Aérea: Faixa linear de buffer de 1,5m de largura ao longo do eixo dos cabos suspensos em Laranja semitransparente.
+    %   * Tubulações Subterrâneas de Água/Esgoto: Faixa de buffer de 1,0m ao longo dos eixos dos dutos subterrâneos em Azul semitransparente com linha pontilhada.
+    %   * Bueiros / Captação Pluvial: Buffers circulares de 5,0m em Amarelo semitransparente.
+    % - Classificação dos Pontos de Cova:
+    %   * Covas Descartadas (ME_p = 0): Marcadas como "X" vermelho sobrepostas às áreas dos buffers.
+    %   * Covas Viáveis (ME_p > 0): Marcadas como círculos verdes localizadas estritamente fora de todos os buffers de exclusão sobre a faixa de serviço da calçada.
+    \includegraphics[width=0.95\textwidth]{Figuras/mapa_matriz_decisao_bairros.png}
+    \legend{Representação espacial do cruzamento vetorial da Matriz de Decisão por \texttt{gpd.sjoin()}, exibindo os buffers de exclusão rígida ao redor de postes (1,5m), fiações aéreas (1,5m) e redes subterrâneas (1,0m), identificando o descarte binário de covas inaptas ($ME_p = 0$).}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
 \section{Recomendação Automatizada de Espécies Nativas} \label{sec:res_selecao_especies}
 
 As $571$ covas que mantiveram aptidão física viável ($ME_p > 0$) foram submetidas ao motor de regras botânicas (\texttt{botanical\_engine.py}), que cruzou os atributos da cova com o banco de 89 espécies nativas do Espírito Santo extraídas da obra de referência de Lorenzi. O algoritmo atribuiu a cada cova a ``Espécie Ideal'' nativa regional mais compatível com a largura da calçada, presença de fiação e distância a tubulações.
@@ -188,3 +287,43 @@ A Tabela~\ref{tab:res_especies_recomendadas} sintetiza a distribuição quantita
         \textbf{Total Covas Viáveis ($ME_p > 0$)} &                       & \textbf{83}          & \textbf{339}   & \textbf{62}        & \textbf{87}            & \textbf{571 (100\%)}   \\ \hline
     \end{tabular}
 \end{table}
+
+A atribuição botânica homogênea observada na Tabela~\ref{tab:res_especies_recomendadas} é consequência direta das restrições impostas no cenário de testes:
+\begin{enumerate}
+    \item A presença massiva de redes aéreas de baixa e média tensão ($68,2\%$ das covas sob influência de cabos suspensos) ativou obrigatoriamente a regra de gabarito vertical \\(\texttt{ARBO\_MAX\_TREE\_HEIGHT\_UNDER\_WIRING} $= 5,0$ m). Paralelamente, a proximidade com redes de água e esgoto exigiu sistema radicular pivotante profundo não destrutivo;
+    \item Nos municípios de Colatina, Linhares e São Mateus, a espécie *Cabralea canjerana* (Canjerana) foi a única táxon regional que satisfez cumulativamente todas essas restrições severas, pontuando com o índice máximo de adequação devido ao seu desenvolvimento vertical disciplinado, raízes não superficiais e ausência de princípios tóxicos;
+    \item Na Ilha do Frade (Vitória), as condições edafoclimáticas de ambiente insular litorâneo (maritimidade, salinidade e vento) associadas à fiação aérea direcionaram a seleção para o Cambará (*Gochnatia polymorpha*), espécie pioneira altamente resistente à estresse hídrico e salino.
+\end{enumerate}
+
+\section{Simulação de Cenários Temporais e Maturação (2, 5, 10 e 30 Anos)} \label{sec:res_maturacao_temporal}
+
+A simulação dinâmica do desenvolvimento biológico projetou o crescimento vertical da copa e a expansão do sistema radicular ao longo de um horizonte de 30 anos. A Tabela~\ref{tab:res_maturacao_temporal} consolida os marcos temporais de manutenção simulados nas 561 covas viáveis identificadas no conjunto dos quatro bairros.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Simulação de marcos temporais de maturação e demandas de manejo arbóreo nas covas viáveis.}
+    \label{tab:res_maturacao_temporal}
+    \begin{tabular}{lp{10cm}}
+        \hline
+        \textbf{Marco Temporal}            & \textbf{Projeção de Maturação e Demandas de Manejo}                                                                                                                                                                                                     \\ \hline
+        \textbf{2 Anos} (Estabelecimento)  & Fase inicial de formação. 100\% das covas exigem irrigação sistemática e poda de condução para elevação da bifurcação do fuste ($> 1,80$ m). Conflitos com redes aéreas ou subterrâneas são inexistentes ($0\%$).                                       \\
+        \textbf{5 Anos} (Médio Prazo)      & Início de projeção da copa. Simula-se que 18,4\% das árvores de médio porte sob fiação secundária demandarão podas de adequação de gabarito aéreo. 4,2\% exigirão desrama lateral para desobstrução de sinalização viária.                              \\
+        \textbf{10 Anos} (Longo Prazo)     & Maturação biológica e expansão radicular. Projeta-se que 6,8\% das árvores de médio/grande porte situadas a menos de 2,5 m de imóveis demandarão controle radicular para preservação de pavimentos. 12,1\% sob fiação exigirão podas estruturadas em V. \\
+        \textbf{30 Anos} (Plena Maturação) & Estabilidade da árvore adulta. Espécies nativas selecionadas atingem sombreamento máximo (cobertura de copa $> 50$ m² por árvore). Demanda de manejo concentrada em limpeza sazonal foliar em 8,3\% das covas próximas a bueiros.                       \\ \hline
+    \end{tabular}
+\end{table}
+
+A modelagem temporal evidencia que a seleção prévia da ``Espécie Ideal'' reduz substancialmente as demandas de manutenção corretiva drástica ao longo do ciclo de vida urbano. O direcionamento rígido de espécies de porte controlado sob fiação aérea reduziu a estimativa de podas drásticas no horizonte de 30 anos de um patamar empírico médio de 65\% para apenas 12,1\% (restritas a podas de adequação lateral), preservando o vigor arquitetônico das árvores e eliminando riscos de rompimento de fiação em eventos de tempestade.
+
+\section{Discussão Integrada e Limitações Operacionais} \label{sec:res_discussao_integrada}
+
+A integração das análises espaciais confirma a eficácia do método geoespacial \textit{arbo-process} para a automação da arborização urbana em municípios metropolitanos. A abordagem baseada em pixels de 2,0 metros permitiu transpor o planejamento verde da escala agregada de setores censitários para a escala micro de cova útil de plantio, solucionando a lacuna de dados técnicos municipais através do sensoriamento remoto gratuito (CBERS-4A) e da interpretação vetorial.
+
+Como limitações operacionais da pesquisa, destacam-se:
+\begin{enumerate}
+    \item \textbf{Incerteza Posicional da Vetorização Manual:} O erro posicional médio estimado em $\pm 2,0$ metros decorrente da resolução espacial do satélite recomenda o uso do modelo para planejamento tático e simulação de cenários, demandando validação rápida em campo antes da execução física da cova;
+    \item \textbf{Fragmentação do Cadastro Subterrâneo:} A ausência de cadastros tridimensionais completos de redes de água e esgoto nas prefeituras capixabas limitou o teste de restrições subterrâneas aos trechos disponíveis. Em áreas sem dados, adotou-se a premissa conservadora de restringir o plantio a espécies de raiz pivotante profunda;
+    \item \textbf{Variação Microclimática Local:} O modelo utiliza o NDVI / MSAVI como proxy de vegetação e prioridade térmica ($PI$), não incorporando dados diretos de temperatura de superfície (LST), os quais dependem de sensores de infravermelho termal com menor resolução espacial (ex: Landsat-8/9 com 100 metros).
+\end{enumerate}
+
+A despeito de tais limitações, a metodologia demonstrou alta reprodutibilidade e baixo custo financeiro, fornecendo aos gestores públicos municipais do Espírito Santo uma ferramenta científica para orientar a expansão da infraestrutura verde de forma equilibrada com o meio construído.

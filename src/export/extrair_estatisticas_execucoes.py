@@ -59,38 +59,51 @@ def extrair_estatisticas_radiometricas(run_dirs, prefixes):
     registros = []
     for nome, d in run_dirs.items():
         pref = prefixes.get(nome, "")
-        # Raster de vegetação original/índice (MSAVI/NDVI)
-        pattern_veg = os.path.join(d, f"**/*{pref}*.tif")
-        tifs_veg = glob.glob(pattern_veg, recursive=True)
-        
-        # Raster de prioridade
-        pattern_prio = os.path.join(d, "**/*prioridade*.tif")
-        tifs_prio = glob.glob(pattern_prio, recursive=True)
-
         msavi_mean = np.nan
         dossel_denso_pct = np.nan
         vagos_pct = np.nan
         prio_mean = np.nan
 
-        if tifs_veg:
-            with rasterio.open(tifs_veg[0]) as src:
-                arr = src.read(1)
-                nodata = src.nodata
-                valid = arr[arr != nodata] if nodata is not None else arr
-                valid = valid[~np.isnan(valid)]
-                if len(valid) > 0:
-                    msavi_mean = float(valid.mean())
-                    dossel_denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
-                    vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+        # 1. Prioridade: arquivo JSON de estatísticas radiométricas do bairro
+        json_file = os.path.join(d, "estatisticas_radiometricas.json")
+        if os.path.exists(json_file):
+            try:
+                with open(json_file, "r", encoding="utf-8") as f:
+                    rad_data = json.load(f)
+                msavi_mean = float(rad_data.get("msavi_ndvi_medio", np.nan))
+                dossel_denso_pct = float(rad_data.get("dossel_denso_pct", np.nan))
+                vagos_pct = float(rad_data.get("superficies_sem_vegetacao_pct", np.nan))
+                prio_mean = float(rad_data.get("indice_prioridade_pi_medio", np.nan))
+            except Exception:
+                pass
 
-        if tifs_prio:
-            with rasterio.open(tifs_prio[0]) as src:
-                arr = src.read(1)
-                nodata = src.nodata
-                valid = arr[arr != nodata] if nodata is not None else arr
-                valid = valid[~np.isnan(valid)]
-                if len(valid) > 0:
-                    prio_mean = float(valid.mean())
+        # 2. Se necessário, busca rasters específicos do bairro ou legados
+        if np.isnan(msavi_mean) or np.isnan(dossel_denso_pct) or np.isnan(vagos_pct):
+            bairro_veg = glob.glob(os.path.join(d, "**/*bairro_estatisticas*.tif"), recursive=True)
+            tifs_veg = bairro_veg if bairro_veg else glob.glob(os.path.join(d, f"**/*{pref}*.tif"), recursive=True)
+
+            if tifs_veg:
+                with rasterio.open(tifs_veg[0]) as src:
+                    arr = src.read(1)
+                    nodata = src.nodata
+                    valid = arr[arr != nodata] if nodata is not None else arr
+                    valid = valid[~np.isnan(valid)]
+                    if len(valid) > 0:
+                        msavi_mean = float(valid.mean())
+                        dossel_denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
+                        vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+
+        if np.isnan(prio_mean):
+            bairro_prio = glob.glob(os.path.join(d, "**/*prioridade*bairro*.tif"), recursive=True)
+            tifs_prio = bairro_prio if bairro_prio else glob.glob(os.path.join(d, "**/*prioridade*.tif"), recursive=True)
+            if tifs_prio:
+                with rasterio.open(tifs_prio[0]) as src:
+                    arr = src.read(1)
+                    nodata = src.nodata
+                    valid = arr[arr != nodata] if nodata is not None else arr
+                    valid = valid[~np.isnan(valid)]
+                    if len(valid) > 0:
+                        prio_mean = float(valid.mean())
 
         registros.append({
             "local": nome,
