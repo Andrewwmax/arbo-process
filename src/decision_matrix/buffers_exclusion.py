@@ -80,8 +80,8 @@ def save_decision_matrix_artifact(
     if output_path.exists():
         try:
             output_path.unlink()
-        except Exception:
-            pass
+        except OSError as e:
+            logger.warning(f"Não foi possível remover arquivo anterior {output_path}: {e}")
 
     centroids_gdf.to_file(output_path, driver="GPKG", layer="centroides_avaliados")
     
