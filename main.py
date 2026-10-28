@@ -95,6 +95,7 @@ from src.analysis.sidewalk_statistics import (
     format_statistics_table,
     export_sidewalk_statistics_artifacts,
 )
+from src.analysis.funil_descarte import export_funil_descarte
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
     calculate_spatial_metric_optimized,
@@ -506,6 +507,12 @@ def run_pipeline(
         logger.warning(f"Nenhum centroide vago atendeu aos critérios iniciais de {spec_idx} e calçada.")
         return
 
+    initial_funnel_counts = {
+        "pixels_vagos": vagos_gdf.attrs.get("funil_pixels_vagos", len(vagos_gdf)),
+        "sobre_calcada": vagos_gdf.attrs.get("funil_sobre_calcada", len(vagos_gdf)),
+        "lc_min": vagos_gdf.attrs.get("funil_lc_min", len(vagos_gdf)),
+    }
+
     logger.info(f"Etapa 2: Aplicando agrupamento por densidade DBSCAN e supressão de vizinhança (raio de {dbscan_radius}m)...")
     vagos_clustered = cluster_vacant_centroids(vagos_gdf, eps=dbscan_radius, min_samples=1)
     vagos_gdf = consolidate_cluster_representatives(vagos_clustered, min_distance=dbscan_radius)
@@ -743,6 +750,15 @@ def run_pipeline(
     logger.info(
         f"[Etapa 5 Concluída] {aptas_count} covas com espécies aptas. Top 5 recomendadas: {top_dist}. Artefatos: {art_especies}"
     )
+
+    funil_csv_path = export_funil_descarte(
+        evaluated_gdf=evaluated_gdf,
+        municipio_slug=municipio_slug,
+        output_dir=run_output_dir,
+        final_gdf=final_gdf,
+        initial_counts=initial_funnel_counts,
+    )
+    logger.info(f"[Funil de Descarte] Artefato consolidado exportado: {funil_csv_path}")
 
 
     # -------------------------------------------------------------------------

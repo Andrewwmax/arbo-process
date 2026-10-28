@@ -243,6 +243,9 @@ def extract_vacant_centroids_from_raster_data(
 
     num_total_candidates = len(joined_gdf)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    filtered_gdf.attrs["funil_pixels_vagos"] = len(points)
+    filtered_gdf.attrs["funil_sobre_calcada"] = num_total_candidates
+    filtered_gdf.attrs["funil_lc_min"] = len(filtered_gdf)
     num_discarded = num_total_candidates - len(filtered_gdf)
     if num_discarded > 0:
         logger.info(
@@ -320,6 +323,9 @@ def extract_vacant_centroids_optimized(
 
     num_total_candidates = len(joined_gdf)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    filtered_gdf.attrs["funil_pixels_vagos"] = len(rows)
+    filtered_gdf.attrs["funil_sobre_calcada"] = num_total_candidates
+    filtered_gdf.attrs["funil_lc_min"] = len(filtered_gdf)
     num_discarded = num_total_candidates - len(filtered_gdf)
     if num_discarded > 0:
         logger.info(
