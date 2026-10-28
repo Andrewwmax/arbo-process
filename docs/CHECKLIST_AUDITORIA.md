@@ -42,7 +42,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.12 (c039e13) Tratamento de erros de leitura de camadas: exceções específicas, log, registro das camadas usadas (A1)
 - [x] 2.13 (ed0533f) Recorte raster: falha explícita ou fallback com warning e causa (A2)
 - [x] 2.14 (8d219a7) Semente fixa para amostragem em `map_scale.py` (B11)
-- [ ] 2.15 `d_tubulacao`/`d_bueiro` e "fiação presente" por raio calculados e passados ao motor (C3), sem alterar a metodologia
+- [x] 2.15 (c833598) `d_tubulacao`/`d_bueiro` e "fiação presente" por raio calculados e passados ao motor (C3), sem alterar a metodologia
 - [ ] 2.16 Funil de descarte: log + `funil_<slug>.csv` (M10)
 - [ ] 2.17 **C4** Corrigir contagem de colisões (`== 0`), adicionar `colisao_gas`/`colisao_bueiro` na Tabela 4 + teste de regressão
 - [ ] 2.18 Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
