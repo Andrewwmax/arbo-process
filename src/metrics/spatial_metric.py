@@ -5,7 +5,7 @@ Implementa a fórmula matemática contínua da Etapa 3:
 ME_p = (w_1 * Norm(L_c) + w_2 * Norm(D_p) + w_3 * Norm(D_re)) * prod(C_i) * 100
 """
 
-from typing import List
+from typing import List, Optional
 from pathlib import Path
 import geopandas as gpd
 import numpy as np
@@ -115,7 +115,7 @@ def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDa
 def save_spatial_metric_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
 ) -> str:
     """
