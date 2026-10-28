@@ -78,8 +78,8 @@ def extrair_estatisticas_radiometricas(run_dirs, prefixes):
                 dossel_denso_pct = float(rad_data.get("dossel_denso_pct", np.nan))
                 vagos_pct = float(rad_data.get("superficies_sem_vegetacao_pct", np.nan))
                 prio_mean = float(rad_data.get("indice_prioridade_pi_medio", np.nan))
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, KeyError, ValueError) as e:
+                logger.warning(f"Falha ao ler JSON radiométrico em {json_file}: {e}")
 
         # 2. Se necessário, busca rasters específicos do bairro ou legados
         if np.isnan(msavi_mean) or np.isnan(dossel_denso_pct) or np.isnan(vagos_pct):
@@ -87,27 +87,33 @@ def extrair_estatisticas_radiometricas(run_dirs, prefixes):
             tifs_veg = bairro_veg if bairro_veg else glob.glob(os.path.join(d, f"**/*{pref}*.tif"), recursive=True)
 
             if tifs_veg:
-                with rasterio.open(tifs_veg[0]) as src:
-                    arr = src.read(1)
-                    nodata = src.nodata
-                    valid = arr[arr != nodata] if nodata is not None else arr
-                    valid = valid[~np.isnan(valid)]
-                    if len(valid) > 0:
-                        msavi_mean = float(valid.mean())
-                        dossel_denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
-                        vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+                try:
+                    with rasterio.open(tifs_veg[0]) as src:
+                        arr = src.read(1)
+                        nodata = src.nodata
+                        valid = arr[arr != nodata] if nodata is not None else arr
+                        valid = valid[~np.isnan(valid)]
+                        if len(valid) > 0:
+                            msavi_mean = float(valid.mean())
+                            dossel_denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
+                            vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+                except (rasterio.errors.RasterioError, OSError, ValueError) as e:
+                    logger.warning(f"Falha ao ler raster de vegetação em {tifs_veg[0]}: {e}")
 
         if np.isnan(prio_mean):
             bairro_prio = glob.glob(os.path.join(d, "**/*prioridade*bairro*.tif"), recursive=True)
             tifs_prio = bairro_prio if bairro_prio else glob.glob(os.path.join(d, "**/*prioridade*.tif"), recursive=True)
             if tifs_prio:
-                with rasterio.open(tifs_prio[0]) as src:
-                    arr = src.read(1)
-                    nodata = src.nodata
-                    valid = arr[arr != nodata] if nodata is not None else arr
-                    valid = valid[~np.isnan(valid)]
-                    if len(valid) > 0:
-                        prio_mean = float(valid.mean())
+                try:
+                    with rasterio.open(tifs_prio[0]) as src:
+                        arr = src.read(1)
+                        nodata = src.nodata
+                        valid = arr[arr != nodata] if nodata is not None else arr
+                        valid = valid[~np.isnan(valid)]
+                        if len(valid) > 0:
+                            prio_mean = float(valid.mean())
+                except (rasterio.errors.RasterioError, OSError, ValueError) as e:
+                    logger.warning(f"Falha ao ler raster de prioridade em {tifs_prio[0]}: {e}")
 
         registros.append({
             "local": nome,
@@ -140,27 +146,33 @@ def extrair_estatisticas_metrica_decisao(run_dirs):
         colisao_t = 0
 
         if metrica_tifs:
-            gdf_m = gpd.read_file(metrica_tifs[0])
-            total_covas = len(gdf_m)
-            if "me_p" in gdf_m.columns:
-                me_p_mean = float(gdf_m["me_p"].mean())
-                me_p_median = float(gdf_m["me_p"].median())
-                me_p_min = float(gdf_m["me_p"].min())
-                me_p_max = float(gdf_m["me_p"].max())
+            try:
+                gdf_m = gpd.read_file(metrica_tifs[0])
+                total_covas = len(gdf_m)
+                if "me_p" in gdf_m.columns:
+                    me_p_mean = float(gdf_m["me_p"].mean())
+                    me_p_median = float(gdf_m["me_p"].median())
+                    me_p_min = float(gdf_m["me_p"].min())
+                    me_p_max = float(gdf_m["me_p"].max())
+            except Exception as e:
+                logger.warning(f"Falha ao ler métrica espacial de {nome} em {metrica_tifs[0]}: {e}")
 
         if decisao_tifs:
-            gdf_d = gpd.read_file(decisao_tifs[0])
-            if "me_p" in gdf_d.columns:
-                inaptas = int((gdf_d["me_p"] == 0).sum())
-                aptas = int((gdf_d["me_p"] > 0).sum())
-            if "colisao_poste" in gdf_d.columns:
-                colisao_p = int((gdf_d["colisao_poste"] == 0).sum())
-            if "colisao_fiacao" in gdf_d.columns:
-                colisao_f = int((gdf_d["colisao_fiacao"] == 0).sum())
-            if "colisao_tubulacao" in gdf_d.columns:
-                colisao_t = int((gdf_d["colisao_tubulacao"] == 0).sum())
-            colisao_g = int((gdf_d["colisao_gas"] == 0).sum()) if "colisao_gas" in gdf_d.columns else 0
-            colisao_b = int((gdf_d["colisao_bueiro"] == 0).sum()) if "colisao_bueiro" in gdf_d.columns else 0
+            try:
+                gdf_d = gpd.read_file(decisao_tifs[0])
+                if "me_p" in gdf_d.columns:
+                    inaptas = int((gdf_d["me_p"] == 0).sum())
+                    aptas = int((gdf_d["me_p"] > 0).sum())
+                if "colisao_poste" in gdf_d.columns:
+                    colisao_p = int((gdf_d["colisao_poste"] == 0).sum())
+                if "colisao_fiacao" in gdf_d.columns:
+                    colisao_f = int((gdf_d["colisao_fiacao"] == 0).sum())
+                if "colisao_tubulacao" in gdf_d.columns:
+                    colisao_t = int((gdf_d["colisao_tubulacao"] == 0).sum())
+                colisao_g = int((gdf_d["colisao_gas"] == 0).sum()) if "colisao_gas" in gdf_d.columns else 0
+                colisao_b = int((gdf_d["colisao_bueiro"] == 0).sum()) if "colisao_bueiro" in gdf_d.columns else 0
+            except Exception as e:
+                logger.warning(f"Falha ao ler matriz de decisão de {nome} em {decisao_tifs[0]}: {e}")
 
         registros.append({
             "local": nome,
@@ -189,17 +201,20 @@ def extrair_especies_selecionadas(run_dirs):
         csvs = glob.glob(os.path.join(d, "04_Selecao_Especies", "*.csv"))
         if not csvs:
             continue
-        df_sp = pd.read_csv(csvs[0])
-        total = len(df_sp)
-        if "especie_ideal" in df_sp.columns:
-            contagem = df_sp["especie_ideal"].value_counts()
-            for sp, qtd in contagem.items():
-                registros.append({
-                    "local": nome,
-                    "especie_ideal": sp,
-                    "quantidade": int(qtd),
-                    "percentual": float(qtd / total * 100.0)
-                })
+        try:
+            df_sp = pd.read_csv(csvs[0])
+            total = len(df_sp)
+            if "especie_ideal" in df_sp.columns:
+                contagem = df_sp["especie_ideal"].value_counts()
+                for sp, qtd in contagem.items():
+                    registros.append({
+                        "local": nome,
+                        "especie_ideal": sp,
+                        "quantidade": int(qtd),
+                        "percentual": float(qtd / total * 100.0)
+                    })
+        except Exception as e:
+            logger.warning(f"Falha ao ler CSV de espécies de {nome} em {csvs[0]}: {e}")
     return pd.DataFrame(registros)
 
 

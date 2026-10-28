@@ -308,3 +308,85 @@ def test_gerar_tabela_4_latex_includes_gas_and_bueiro():
     assert r"Colisão com Gás Subterrâneo ($D_g < 3,0$m)" in tab_latex
     assert r"Colisão com Bueiro ($D_b < 5,0$m)" in tab_latex
 
+
+def test_a7_falha_leitura_registra_warning_e_marca_pendente(tmp_path, caplog):
+    """Garante que falhas de leitura geram logger.warning e renderizam [PENDENTE] nas tabelas (A7)."""
+    import logging
+    from src.export.consolidar_estatisticas_latex import (
+        extrair_estatisticas_calcadas,
+        extrair_estatisticas_radiometricas,
+        extrair_estatisticas_metrica_decisao,
+        extrair_especies_selecionadas,
+        gerar_tabela_1_latex,
+        gerar_tabela_2_latex,
+        gerar_tabela_3_latex,
+        gerar_tabela_4_latex,
+        gerar_tabela_5_latex,
+    )
+
+    caplog.set_level(logging.WARNING)
+
+    # 1. Pasta com JSON corrompido para calçadas
+    d_corrupt = tmp_path / "run_corrupt"
+    d_corrupt.mkdir()
+    with open(d_corrupt / "estatisticas_calcadas.json", "w", encoding="utf-8") as f:
+        f.write("{ INVALID JSON }")
+
+    run_dirs_calc = {"colatina_saosilvano": d_corrupt}
+    df_calc = extrair_estatisticas_calcadas(run_dirs_calc)
+
+    assert len(df_calc) == 1
+    assert bool(df_calc.iloc[0]["leitura_pendente"]) is True
+    assert any("Falha ao ler estatísticas de calçadas" in r.message for r in caplog.records)
+
+    # Tabela 1 deve conter [PENDENTE] para São Silvano e municípios ausentes
+    tab1 = gerar_tabela_1_latex(df_calc)
+    assert "[PENDENTE]" in tab1
+
+    # 2. Pasta com GPKG corrompido para matriz de decisão
+    met_dir = d_corrupt / "02_Metrica_Espacial"
+    dec_dir = d_corrupt / "03_Matriz_Decisao"
+    met_dir.mkdir()
+    dec_dir.mkdir()
+    with open(met_dir / "metrica_corrupt.gpkg", "w") as f:
+        f.write("NOT A GPKG")
+    with open(dec_dir / "decisao_corrupt.gpkg", "w") as f:
+        f.write("NOT A GPKG")
+
+    run_dirs_met = {"linhares_shell": d_corrupt}
+    df_met = extrair_estatisticas_metrica_decisao(run_dirs_met)
+
+    assert len(df_met) == 1
+    assert bool(df_met.iloc[0]["leitura_pendente"]) is True
+    assert any("Falha ao ler camada" in r.message for r in caplog.records)
+
+    # Tabela 4 deve conter [PENDENTE] em vez de 0 ou 0.0
+    tab4 = gerar_tabela_4_latex(df_met)
+    assert "[PENDENTE]" in tab4
+    # Nao deve exibir '0 (0,0%)' para o município com falha
+    assert "Covas Avaliadas pós-DBSCAN              & [PENDENTE]" in tab4
+
+    # 3. Radiometria com diretório inexistente
+    run_dirs_rad = {"saomateus_litoraneo": tmp_path / "diretorio_inexistente"}
+    df_rad = extrair_estatisticas_radiometricas(run_dirs_rad)
+    assert len(df_rad) == 1
+    assert bool(df_rad.iloc[0]["leitura_pendente"]) is True
+    tab2 = gerar_tabela_2_latex(df_rad)
+    assert "[PENDENTE]" in tab2
+
+    # 4. Tabela 3 com dados pendentes
+    tab3 = gerar_tabela_3_latex(df_calc, df_met)
+    assert "[PENDENTE]" in tab3
+
+    # 5. Espécies com CSV corrompido
+    sp_dir = d_corrupt / "04_Selecao_Especies"
+    sp_dir.mkdir()
+    with open(sp_dir / "especies_corrupt.csv", "w") as f:
+        f.write("\x00\x01\x02BINARY")
+
+    run_dirs_sp = {"vitoria_ilhadofrade": d_corrupt}
+    _, df_pivot = extrair_especies_selecionadas(run_dirs_sp)
+    tab5 = gerar_tabela_5_latex(df_met, df_pivot)
+    assert "[PENDENTE]" in tab5
+
+
