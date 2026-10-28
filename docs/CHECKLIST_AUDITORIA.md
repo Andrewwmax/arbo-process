@@ -47,7 +47,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.17 (b40f0a4) **C4** Corrigir contagem de colisões (`== 0`), adicionar `colisao_gas`/`colisao_bueiro` na Tabela 4 + teste de regressão
 - [x] 2.18 (f6f07c4) Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
 - [x] 2.19 (96baf34) Tipagem completa (zero omissões ANN, remover `Any` genérico) em lotes por pacote (B6)
-- [ ] 2.20 Comentários de significado de cada constante nos trechos de uso (A3 / tópico 2)
+- [x] 2.20 (6567bc3) Comentários de significado de cada constante nos trechos de uso (A3 / tópico 2)
 
 ## Fase 3 — Arquitetura
 - [ ] 3.01 `columns.py` (nomes de colunas) + validação de entrada por estágio (M7)
