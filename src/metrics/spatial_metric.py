@@ -22,10 +22,10 @@ from src.config import (
     LIMIAR_MIN_FIACAO,
     LIMIAR_IDEAL_FIACAO,
     validate_weights,
-    get_output_dir,
     MIN_SIDEWALK_WIDTH,
     SENTINEL_NO_LAYER_DISTANCE,
 )
+from src.io.artifact_store import save_artifact_gdf
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -243,13 +243,15 @@ def save_spatial_metric_artifact(
     spectral_index: str = "NDVI",
 ) -> str:
     """
-    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 3.
+    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 3 via ArtifactStore.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    target_dir = Path(output_dir) if output_dir else get_output_dir("02_Metrica_Espacial")
-    output_path = target_dir / f"metrica_espacial_{municipio_slug}{idx_suffix}.gpkg"
-    
-    gdf.to_file(output_path, driver="GPKG", layer="metrica_espacial")
-    logger.info(f"Artefato de Métrica Espacial salvo: {output_path}")
+    output_path = save_artifact_gdf(
+        gdf=gdf,
+        stage="metrica",
+        municipio_slug=municipio_slug,
+        layer_name="metrica_espacial",
+        spectral_index=spectral_index,
+        base_dir=output_dir,
+    )
     return str(output_path)
 

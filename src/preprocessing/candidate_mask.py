@@ -28,8 +28,8 @@ from src.config import (
     DEFAULT_BAND_NIR,
     MAX_SEARCH_DISTANCE_M,
     NDVI_DENSE_CANOPY_THRESHOLD,
-    get_output_dir,
 )
+from src.io.artifact_store import save_artifact_gdf
 from src.logs.the_logger import get_app_logger
 from src.indices.base import get_registered_index, IndexResult
 from src.indices.normalization import NormalizationMethod, normalize_index_array
@@ -574,17 +574,20 @@ def filter_vacant_centroids(
 def save_candidate_centroids_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
 ) -> str:
     """
-    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 2/3.
+    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 2 via ArtifactStore.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    target_dir = Path(output_dir) if output_dir else get_output_dir("01_Pixels_Vagos")
-    output_path = target_dir / f"pixels_vagos_{municipio_slug}{idx_suffix}.gpkg"
-    gdf.to_file(output_path, driver="GPKG", layer="centroides_vagos")
-    logger.info(f"Artefato físico salvo: {output_path}")
+    output_path = save_artifact_gdf(
+        gdf=gdf,
+        stage="vagos",
+        municipio_slug=municipio_slug,
+        layer_name="centroides_vagos",
+        spectral_index=spectral_index,
+        base_dir=output_dir,
+    )
     return str(output_path)
 
 

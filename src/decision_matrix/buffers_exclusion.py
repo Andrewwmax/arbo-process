@@ -9,9 +9,7 @@ os operadores binários C_i e zerando a nota ME_p de centroides em colisão.
 from typing import Dict, Optional
 from pathlib import Path
 import geopandas as gpd
-from src.config import (
-    get_output_dir,
-)
+from src.io.artifact_store import get_artifact_path
 from src.logs.the_logger import get_app_logger
 from src.validation.schema_validator import sanitize_geometries
 
@@ -80,9 +78,13 @@ def save_decision_matrix_artifact(
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 4 contendo a camada de centroides
     filtrados, as camadas de buffers de exclusão e as feições físicas de infraestrutura.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    target_dir = Path(output_dir) if output_dir else get_output_dir("03_Matriz_Decisao")
-    output_path = target_dir / f"matriz_decisao_{municipio_slug}{idx_suffix}.gpkg"
+    output_path = get_artifact_path(
+        stage="matriz",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".gpkg",
+        base_dir=output_dir,
+    )
     
     if output_path.exists():
         try:

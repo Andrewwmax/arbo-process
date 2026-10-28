@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 import geopandas as gpd
 
+from src.io.artifact_store import get_artifact_path
 from src.config import (
-    get_output_dir,
     MIN_SIDEWALK_WIDTH,
     MAX_TREE_HEIGHT_UNDER_WIRING,
     VALID_ROOT_TYPES,
@@ -478,22 +478,35 @@ def select_best_species_for_centroids(
 def save_species_selection_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva os artefatos físicos GeoPackage (.gpkg) e CSV (.csv) para a Etapa 5.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    output_dir_path = Path(output_dir) if output_dir else get_output_dir("04_Selecao_Especies")
-    
-    gpkg_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.gpkg"
-    csv_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.csv"
+    gpkg_path = get_artifact_path(
+        stage="especies",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".gpkg",
+        base_dir=output_dir,
+    )
+    csv_path = get_artifact_path(
+        stage="especies",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".csv",
+        base_dir=output_dir,
+    )
     
     gdf.to_file(gpkg_path, driver="GPKG", layer="covas_especies_recomendadas")
     
     df_export = pd.DataFrame(gdf.drop(columns=["geometry"]))
     df_export.to_csv(csv_path, index=False, encoding="utf-8-sig")
+    if output_dir is not None:
+        direct_csv = Path(output_dir) / csv_path.name
+        if direct_csv != csv_path:
+            df_export.to_csv(direct_csv, index=False, encoding="utf-8-sig")
     
     logger.info(f"Artefatos finais de Seleção de Espécies salvos: {gpkg_path} e {csv_path}")
     return str(gpkg_path)
