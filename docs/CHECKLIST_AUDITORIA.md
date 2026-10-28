@@ -21,11 +21,11 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 1.08 (6685bf8) Padronizar imports em `src.` e remover fallback `try/except ImportError` em `main.py` (B9)
 - [x] 1.09 (65855cb) Mover `import cKDTree` para o topo de `candidate_mask.py` (B1)
 - [x] 1.10 (95e346d) `Optional[str]` em `output_dir` de `spatial_metric.py` (B7)
-- [ ] 1.11 `except Exception: pass` → `OSError` + log em `buffers_exclusion.py` (B8)
-- [ ] 1.12 Manter só `parametros_execucao.txt`; remover `run_parameters.txt` (B14)
-- [ ] 1.13 Remover alias CLI com erro `--max-index-treshold` (B16)
-- [ ] 1.14 Substituir `print()` por `logger` em `consolidar_estatisticas_latex.py` e `extrair_estatisticas_execucoes.py` (B13)
-- [ ] 1.15 Atualizar documentação (AGENTS.md: 86→137 testes; ARCHITECTURE.md) (B15)
+- [x] 1.11 (9e96a5d) `except Exception: pass` → `OSError` + log em `buffers_exclusion.py` (B8)
+- [x] 1.12 (e5038e1) Manter só `parametros_execucao.txt`; remover `run_parameters.txt` (B14)
+- [x] 1.13 (1e50a58) Remover alias CLI com erro `--max-index-treshold` (B16)
+- [x] 1.14 (7e5d6db) Substituir `print()` por `logger` em `consolidar_estatisticas_latex.py` e `extrair_estatisticas_execucoes.py` (B13)
+- [x] 1.15 (18bbb6b) Atualizar documentação (AGENTS.md: 86→137 testes; ARCHITECTURE.md) (B15)
 
 ## Fase 2 — Constantes, CRS, correções científicas e performance
 - [ ] 2.01 Unificar as 3 constantes de 1,5 m de calçada (`MIN_SIDEWALK_WIDTH` como oficial) sem mudar valores (B5)
