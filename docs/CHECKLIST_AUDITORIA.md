@@ -59,7 +59,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 3.07 (60b116f) Orquestrador: `build_run_context`, `run_stage_*`, `PipelineResult`; `sys.exit` → exceções (A4)
 - [x] 3.08 (107318a) `--from-stage` / `--resume-run` opcionais; fluxo normal segue ponta a ponta; `overwrite` na CLI (A5)
 - [x] 3.09 (f2fdc0a) Teste ponta a ponta com mini-bairro sintético + comparação original × `_optimized` (M9)
-- [ ] 3.10 `pytest.skip` quando faltar dado real nos testes de integração (M13)
+- [x] 3.10 (c73a014) `pytest.skip` quando faltar dado real nos testes de integração (M13)
 
 ## Fase 4 — Entrega
 - [ ] 4.01 Suíte completa verde + cobertura medida (meta: ≥ 74%, sem queda)
