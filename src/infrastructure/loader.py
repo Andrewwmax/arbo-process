@@ -258,7 +258,8 @@ def load_infrastructure(
     expected_crs: str = DEFAULT_CRS,
 ) -> InfraLayers:
     """
-    Realiza a leitura única de todas as camadas de infraestrutura cinza urbana (M4, M5).
+    Realiza a leitura única de todas as camadas de infraestrutura cinza urbana
+    declaradas no registro INFRA_LAYER_SPECS (M4, M5, A8).
 
     Args:
         paths: Dicionário contendo os caminhos das camadas (retornado por resolve_municipality_data_paths).
@@ -267,20 +268,23 @@ def load_infrastructure(
     Returns:
         Instância de InfraLayers contendo os GeoDataFrames prontos para análise.
     """
-    postes = load_layer_safely(paths.get("postes_gpkg"), "postes", expected_crs=expected_crs)
-    bt = load_layer_safely(paths.get("tensao_bt_gpkg"), "tensao_bt", expected_crs=expected_crs)
-    mt = load_layer_safely(paths.get("tensao_mt_gpkg"), "tensao_mt", expected_crs=expected_crs)
-    agua = load_layer_safely(paths.get("agua_gpkg"), "agua", expected_crs=expected_crs)
-    esgoto = load_layer_safely(paths.get("esgoto_gpkg"), "esgoto", expected_crs=expected_crs)
-    gas = load_layer_safely(paths.get("gas_gpkg"), "gas", expected_crs=expected_crs)
-    bueiro = load_layer_safely(paths.get("bueiro_gpkg"), "bueiro", expected_crs=expected_crs)
+    from src.infrastructure.specs import INFRA_LAYER_SPECS
+
+    loaded: dict[str, gpd.GeoDataFrame | None] = {}
+    for spec in INFRA_LAYER_SPECS:
+        path = paths.get(spec.path_key)
+        loaded[spec.key] = load_layer_safely(
+            path=path,
+            layer_name=spec.key,
+            expected_crs=expected_crs,
+        )
 
     return InfraLayers(
-        postes=postes,
-        tensao_bt=bt,
-        tensao_mt=mt,
-        agua=agua,
-        esgoto=esgoto,
-        gas=gas,
-        bueiro=bueiro,
+        postes=loaded.get("postes"),
+        tensao_bt=loaded.get("tensao_bt"),
+        tensao_mt=loaded.get("tensao_mt"),
+        agua=loaded.get("agua"),
+        esgoto=loaded.get("esgoto"),
+        gas=loaded.get("gas"),
+        bueiro=loaded.get("bueiro"),
     )

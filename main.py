@@ -154,7 +154,8 @@ except ImportError:
 logger = get_app_logger()
 
 
-from src.infrastructure.loader import (
+from src.infrastructure import (
+    INFRA_LAYER_SPECS,
     InfraLayers,
     load_infrastructure,
     load_layer_safely,
@@ -217,14 +218,11 @@ def resolve_municipality_data_paths(
     else:
         calcada_gpkg = find_matching_file(location_dir, KEYWORDS_CALCADA)
 
-    # 3. Demais vetores de infraestrutura na pasta do local
-    postes_gpkg = find_matching_file(location_dir, KEYWORDS_POSTE)
-    tensao_bt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_BT)
-    tensao_mt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_MT)
-    esgoto_gpkg = find_matching_file(location_dir, KEYWORDS_ESGOTO)
-    agua_gpkg = find_matching_file(location_dir, KEYWORDS_AGUA)
-    gas_gpkg = find_matching_file(location_dir, KEYWORDS_GAS)
-    bueiro_gpkg = find_matching_file(location_dir, KEYWORDS_BUEIRO)
+    # 3. Demais vetores de infraestrutura na pasta do local via INFRA_LAYER_SPECS (A8)
+    infra_layer_paths = {
+        spec.path_key: find_matching_file(location_dir, spec.keywords)
+        for spec in INFRA_LAYER_SPECS
+    }
     bairro_gpkg = find_matching_file(location_dir, KEYWORDS_BAIRRO)
 
     # 4. Tabela de espécies botânicas (CLI > ENV > busca na pasta do local)
@@ -244,13 +242,7 @@ def resolve_municipality_data_paths(
         "raster_tif": raster_tif,
         "fused_raster_tif": fused_raster_tif,
         "calcada_gpkg": calcada_gpkg,
-        "postes_gpkg": postes_gpkg,
-        "tensao_bt_gpkg": tensao_bt_gpkg,
-        "tensao_mt_gpkg": tensao_mt_gpkg,
-        "esgoto_gpkg": esgoto_gpkg,
-        "agua_gpkg": agua_gpkg,
-        "gas_gpkg": gas_gpkg,
-        "bueiro_gpkg": bueiro_gpkg,
+        **infra_layer_paths,
         "bairro_gpkg": bairro_gpkg,
         "species_csv": species_csv if species_csv and species_csv.exists() else None,
     }
