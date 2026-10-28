@@ -14,6 +14,7 @@ import numpy as np
 import geopandas as gpd
 import rasterio
 from rasterio.mask import mask as rasterio_mask
+from scipy.spatial import cKDTree
 from rasterio.transform import Affine
 from shapely.geometry import Polygon, Point
 
@@ -130,9 +131,6 @@ def extract_sidewalk_width(geometry: Polygon) -> float:
     
     width = min(side_1, side_2)
     return round(width, 2)
-
-
-from scipy.spatial import cKDTree
 
 
 def assign_local_width_from_analysis(
