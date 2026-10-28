@@ -41,7 +41,7 @@ class LoggerManager:
         self,
         name: str = "arbo_process",
         level: int = logging.INFO,
-        log_file: str = "src/logs/trace.log",
+        log_file: str | None = None,
         console: bool = True,
         timezone: str = "America/Sao_Paulo",
         rotation_type: str = "size",  # "size" ou "time"
@@ -51,7 +51,18 @@ class LoggerManager:
     ) -> None:
         self.name = name
         self.level = level
-        self.log_file = log_file
+        if log_file:
+            self.log_file = log_file
+        else:
+            env_file = os.getenv("ARBO_LOG_FILE")
+            if env_file:
+                self.log_file = env_file
+            else:
+                try:
+                    from src.config import ARBO_LOG_FILE
+                    self.log_file = str(ARBO_LOG_FILE)
+                except (ImportError, AttributeError):
+                    self.log_file = "src/logs/info.log"
         self.console = console
         self.timezone = timezone
         self.rotation_type = rotation_type
@@ -158,11 +169,14 @@ class LoggerManager:
 # _GLOBAL_LOGGER: Optional[logging.Logger] = None
 
 
-def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.log") -> logging.Logger:
+def get_app_logger(
+    name: str = "arbo_process",
+    log_file: str | None = None,
+) -> logging.Logger:
     try:
         from src.config import ARBO_LOG_LEVEL
         env_level_str = ARBO_LOG_LEVEL
-    except Exception:
+    except (ImportError, AttributeError):
         env_level_str = os.getenv("ARBO_LOG_LEVEL", "INFO").strip().upper()
     resolved_level = LoggerManager.LOG_LEVELS.get(env_level_str, LoggerManager.INFO)
     logger = LoggerManager(
@@ -171,7 +185,7 @@ def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.lo
         log_file=log_file,
         rotation_type="size",  # ou "time"
         console=True,
-        backup_count=10
+        backup_count=10,
     ).get_logger()
 
     return logger

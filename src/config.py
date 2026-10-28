@@ -300,6 +300,7 @@ RANDOM_SEED: int = get_env("ARBO_RANDOM_SEED", 42, int)  # Semente fixa para rep
 # 17. CONFIGURAÇÃO DE LOGGING
 # ------------------------------------------------------------------------------
 ARBO_LOG_LEVEL: str = get_env("ARBO_LOG_LEVEL", "INFO", str).strip().upper()
+ARBO_LOG_FILE: Path = Path(get_env("ARBO_LOG_FILE", "src/logs/info.log", str))
 
 
 _CURRENT_RUN_OUTPUT_DIR: Optional[Path] = None
