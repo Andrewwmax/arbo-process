@@ -225,6 +225,7 @@ def build_run_context(
     output_dir: Optional[Path] = None,
     run_timestamp: Optional[str] = None,
     params_for_txt: Optional[dict[str, Any]] = None,
+    resume_run_dir: Optional[Path | str] = None,
 ) -> RunContext:
     """
     Constrói e inicializa o RunContext validando todos os insumos obrigatórios.
@@ -264,9 +265,17 @@ def build_run_context(
             f"Nenhuma tabela de espécies (.csv) encontrada em {paths['location_dir']}"
         )
 
-    ts = run_timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_output_dir = output_directory / f"{ts}_{resolved_slug}"
-    run_output_dir.mkdir(parents=True, exist_ok=True)
+    if resume_run_dir:
+        run_output_dir = Path(resume_run_dir)
+        if not run_output_dir.exists() or not run_output_dir.is_dir():
+            raise MissingInputError(
+                f"Diretório de retomada (--resume-run) não encontrado ou inválido: {run_output_dir}"
+            )
+        ts = run_timestamp or run_output_dir.name.split("_")[0]
+    else:
+        ts = run_timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
+        run_output_dir = output_directory / f"{ts}_{resolved_slug}"
+        run_output_dir.mkdir(parents=True, exist_ok=True)
     set_run_output_context(run_output_dir)
 
     run_ctx = RunContext(
@@ -309,6 +318,9 @@ def build_run_context(
         f"--buffer-bueiro: {p.get('buffer_bueiro', BUFFER_BUEIRO_M)}\n"
         f"--no-export: {not p.get('export_maps', EXPORT_MAP_IMAGES)}\n"
         f"--export-comparatives: {p.get('export_comparatives', EXPORT_COMPARATIVES)}\n"
+        f"--from-stage: {p.get('from_stage', 1)}\n"
+        f"--overwrite: {p.get('overwrite', True)}\n"
+        f"--resume-run: {resume_run_dir or 'None'}\n"
         f"--custom-vegetation-raster-path: {custom_vegetation_raster_path or 'None'}\n"
         f"--custom-fused-raster-path: {custom_fused_raster_path or 'None'}\n"
         f"--custom-sidewalk-vector-path: {custom_sidewalk_vector_path or 'None'}\n"
@@ -334,15 +346,28 @@ def build_run_context(
         f"  --buffer-tubulacao {p.get('buffer_tubulacao', BUFFER_TUBULACAO_M)} \\\n"
         f"  --buffer-bueiro {p.get('buffer_bueiro', BUFFER_BUEIRO_M)}"
         f"{' --no-export' if not p.get('export_maps', True) else ''}"
-        f"{' --export-comparatives' if p.get('export_comparatives', False) else ''}\n\n"
+        f"{' --export-comparatives' if p.get('export_comparatives', False) else ''}"
+        f"{' --from-stage ' + str(p.get('from_stage', 1)) if p.get('from_stage', 1) > 1 else ''}"
+        f"{' --resume-run ' + str(resume_run_dir) if resume_run_dir else ''}"
+        f"{' --no-overwrite' if not p.get('overwrite', True) else ''}\n\n"
         f"--------------------------------------------------------------------------------\n"
         f"3. INSUMOS RESOLVIDOS PARA ESTA EXECUÇÃO:\n"
         f"--------------------------------------------------------------------------------\n"
         + "\n".join(f"{k}: {v}" for k, v in paths.items())
         + f"\n================================================================================\n"
     )
-    (run_output_dir / "parametros_execucao.txt").write_text(params_txt_content, encoding="utf-8")
-    logger.info(f"Parâmetros da execução salvos em: {run_output_dir / 'parametros_execucao.txt'}")
+
+    p_file = run_output_dir / "parametros_execucao.txt"
+    if resume_run_dir and p_file.exists():
+        with open(p_file, "a", encoding="utf-8") as f:
+            f.write(
+                f"\n[RETOMADA DE EXECUÇÃO] Data: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | "
+                f"A partir da etapa: {p.get('from_stage', 1)} | Overwrite: {p.get('overwrite', True)}\n"
+            )
+        logger.info(f"Registro de retomada anexado em: {p_file}")
+    else:
+        p_file.write_text(params_txt_content, encoding="utf-8")
+        logger.info(f"Parâmetros da execução salvos em: {p_file}")
 
     return run_ctx
 
@@ -372,9 +397,12 @@ def run_pipeline(
     export_maps: bool = EXPORT_MAP_IMAGES,
     export_comparatives: bool = EXPORT_COMPARATIVES,
     export_statistics: bool = EXPORT_STATISTICS_LATEX,
+    from_stage: int = 1,
+    resume_run: Optional[str] = None,
+    overwrite: bool = True,
 ) -> PipelineResult:
     """
-    Executa o pipeline completo do arbo-process de forma desacoplada e testável (A4).
+    Executa o pipeline completo do arbo-process de forma desacoplada, testável e com retomada por estágio (A4, A5).
 
     Returns:
         PipelineResult contendo contexto, GeoDataFrames e estatísticas consolidadas.
@@ -410,6 +438,8 @@ def run_pipeline(
         "buffer_bueiro": buffer_bueiro,
         "export_maps": export_maps,
         "export_comparatives": export_comparatives,
+        "from_stage": from_stage,
+        "overwrite": overwrite,
     }
 
     try:
@@ -421,6 +451,7 @@ def run_pipeline(
             custom_sidewalk_vector_path=custom_sidewalk_vector_path,
             custom_species_csv_path=custom_species_csv_path,
             params_for_txt=params_for_txt,
+            resume_run_dir=resume_run,
         )
 
         logger.info(f"Diretório base de dados: {DATA_DIR}")
@@ -437,66 +468,119 @@ def run_pipeline(
         logger.info(f"Base de silvicultura carregada: {len(df_species)} espécies nativas registradas.")
 
         # Etapa 1: Pré-processamento e normalização do raster
-        normalized_raster_path = run_stage_1(
-            ctx=run_ctx,
-            spec_idx=spec_idx,
-            overwrite=True,
-        )
+        if from_stage <= 1:
+            normalized_raster_path = run_stage_1(
+                ctx=run_ctx,
+                spec_idx=spec_idx,
+                overwrite=overwrite,
+            )
+        else:
+            idx_dir = run_ctx.get_stage_dir("indices")
+            existing_tifs = list(idx_dir.glob(f"*_{spec_idx}_NORMALIZADO.tif")) + list(idx_dir.glob(f"*_{spec_idx}.tif"))
+            if existing_tifs:
+                normalized_raster_path = existing_tifs[0]
+                logger.info(f"Retomando: reutilizando raster normalizado existente: {normalized_raster_path}")
+            else:
+                normalized_raster_path = run_stage_1(
+                    ctx=run_ctx,
+                    spec_idx=spec_idx,
+                    overwrite=False,
+                )
         run_ctx.paths["raster_tif"] = normalized_raster_path
 
         # Etapa 2: Extração de centroides vagos e calçadas
-        stage2_res = run_stage_2(
-            ctx=run_ctx,
-            normalized_raster_path=normalized_raster_path,
-            effective_max_index=effective_max_index,
-            min_sidewalk_width=min_sidewalk_width,
-            sample_distance=sample_distance,
-            dbscan_radius=dbscan_radius,
-            focal_window=focal_window,
-        )
-
-        if stage2_res.vagos_gdf.empty:
-            logger.warning(f"Nenhum centroide vago atendeu aos critérios iniciais de {spec_idx} e calçada.")
-            return PipelineResult(
-                context=run_ctx,
+        if from_stage <= 2:
+            stage2_res = run_stage_2(
+                ctx=run_ctx,
                 normalized_raster_path=normalized_raster_path,
-                vagos_gdf=stage2_res.vagos_gdf,
-                stage2_result=stage2_res,
-                df_species=df_species,
-                funnel_counts=stage2_res.initial_funnel_counts,
+                effective_max_index=effective_max_index,
+                min_sidewalk_width=min_sidewalk_width,
+                sample_distance=sample_distance,
+                dbscan_radius=dbscan_radius,
+                focal_window=focal_window,
             )
 
-        vagos_gdf = stage2_res.vagos_gdf
+            if stage2_res.vagos_gdf.empty:
+                logger.warning(f"Nenhum centroide vago atendeu aos critérios iniciais de {spec_idx} e calçada.")
+                return PipelineResult(
+                    context=run_ctx,
+                    normalized_raster_path=normalized_raster_path,
+                    vagos_gdf=stage2_res.vagos_gdf,
+                    stage2_result=stage2_res,
+                    df_species=df_species,
+                    funnel_counts=stage2_res.initial_funnel_counts,
+                )
+
+            vagos_gdf = stage2_res.vagos_gdf
+        else:
+            logger.info(f"Retomando a partir do estágio {from_stage}: carregando artefato da Etapa 2 via ArtifactStore...")
+            try:
+                vagos_gdf = run_ctx.load_gdf(stage="vagos")
+            except Exception as e:
+                raise PipelineExecutionError(f"Não foi possível carregar artefato da Etapa 2 para retomada: {e}") from e
+            initial_funnel_counts = {
+                "pixels_vagos": vagos_gdf.attrs.get("funil_pixels_vagos", len(vagos_gdf)),
+                "sobre_calcada": vagos_gdf.attrs.get("funil_sobre_calcada", len(vagos_gdf)),
+                "lc_min": vagos_gdf.attrs.get("funil_lc_min", len(vagos_gdf)),
+            }
+            stage2_res = Stage2Result(
+                vagos_gdf=vagos_gdf,
+                initial_funnel_counts=initial_funnel_counts,
+                width_res={},
+                masked_tif_path=Path(""),
+                priority_tif_path=Path(""),
+                priority_gpkg_path=Path(""),
+            )
 
         # Carregamento único de infraestrutura cinza urbana
         infra = load_infrastructure(run_ctx.paths, expected_crs=DEFAULT_CRS)
 
         # Etapa 3: Métrica Espacial (ME_p)
-        vagos_gdf = run_stage_3(
-            ctx=run_ctx,
-            vagos_gdf=vagos_gdf,
-            infra=infra,
-            weight_sidewalk=weight_sidewalk,
-            weight_post=weight_post,
-            weight_powerline=weight_powerline,
-        )
+        if from_stage <= 3:
+            vagos_gdf = run_stage_3(
+                ctx=run_ctx,
+                vagos_gdf=vagos_gdf,
+                infra=infra,
+                weight_sidewalk=weight_sidewalk,
+                weight_post=weight_post,
+                weight_powerline=weight_powerline,
+            )
+        else:
+            logger.info(f"Retomando a partir do estágio {from_stage}: carregando artefato da Etapa 3 via ArtifactStore...")
+            try:
+                vagos_gdf = run_ctx.load_gdf(stage="metrica")
+            except Exception as e:
+                raise PipelineExecutionError(f"Não foi possível carregar artefato da Etapa 3 para retomada: {e}") from e
 
         # Etapa 4: Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
-        stage4_res = run_stage_4(
-            ctx=run_ctx,
-            vagos_gdf=vagos_gdf,
-            infra=infra,
-            buffer_poste=buffer_poste,
-            buffer_fiacao=buffer_fiacao,
-            buffer_tubulacao=buffer_tubulacao,
-            buffer_gas=buffer_gas,
-            buffer_bueiro=buffer_bueiro,
-        )
+        if from_stage <= 4:
+            stage4_res = run_stage_4(
+                ctx=run_ctx,
+                vagos_gdf=vagos_gdf,
+                infra=infra,
+                buffer_poste=buffer_poste,
+                buffer_fiacao=buffer_fiacao,
+                buffer_tubulacao=buffer_tubulacao,
+                buffer_gas=buffer_gas,
+                buffer_bueiro=buffer_bueiro,
+            )
+            evaluated_gdf = stage4_res.evaluated_gdf
+        else:
+            logger.info(f"Retomando a partir do estágio {from_stage}: carregando artefato da Etapa 4 via ArtifactStore...")
+            try:
+                evaluated_gdf = run_ctx.load_gdf(stage="matriz")
+                stage4_res = Stage4Result(
+                    evaluated_gdf=evaluated_gdf,
+                    buffers_dict={},
+                    camadas_usadas={},
+                )
+            except Exception as e:
+                raise PipelineExecutionError(f"Não foi possível carregar artefato da Etapa 4 para retomada: {e}") from e
 
         # Etapa 5: Seleção Botânica Automatizada
         stage5_res = run_stage_5(
             ctx=run_ctx,
-            evaluated_gdf=stage4_res.evaluated_gdf,
+            evaluated_gdf=evaluated_gdf,
             df_species=df_species,
             initial_funnel_counts=stage2_res.initial_funnel_counts,
         )

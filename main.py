@@ -237,6 +237,31 @@ def create_cli_parser() -> argparse.ArgumentParser:
         help="Executa apenas a geração dos painéis comparativos consolidados de todas as áreas e sai",
     )
     parser.add_argument(
+        "--from-stage",
+        type=int,
+        choices=[1, 2, 3, 4, 5],
+        default=1,
+        help="Estágio inicial de processamento (padrão: 1, ponta a ponta). Se > 1, retoma artefatos de estágios anteriores.",
+    )
+    parser.add_argument(
+        "--resume-run",
+        type=str,
+        default=None,
+        help="Caminho para pasta de uma execução prévia para retomada de artefatos.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        default=True,
+        help="Sobrescreve rasters pré-processados existentes (padrão: True).",
+    )
+    parser.add_argument(
+        "--no-overwrite",
+        action="store_false",
+        dest="overwrite",
+        help="Reutiliza rasters e artefatos existentes sem recalcular do zero.",
+    )
+    parser.add_argument(
         "--export-statistics",
         action="store_true",
         default=EXPORT_STATISTICS_LATEX,
@@ -296,6 +321,9 @@ def main() -> None:
             export_maps=args.export_maps,
             export_comparatives=args.export_comparatives,
             export_statistics=args.export_statistics,
+            from_stage=args.from_stage,
+            resume_run=args.resume_run,
+            overwrite=args.overwrite,
         )
     except MissingInputError as exc:
         logger.error(f"Erro de entrada: {exc}")
