@@ -50,7 +50,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.20 (6567bc3) Comentários de significado de cada constante nos trechos de uso (A3 / tópico 2)
 
 ## Fase 3 — Arquitetura
-- [ ] 3.01 `columns.py` (nomes de colunas) + validação de entrada por estágio (M7)
+- [x] 3.01 (2b0713e) `columns.py` (nomes de colunas) + validação de entrada por estágio (M7)
 - [ ] 3.02 `src/io/artifact_store.py` com `OUTPUT_SUBDIR_*`; `save_*` passam a usá-lo (A6)
 - [ ] 3.03 `map_exporter` resolve caminhos pelo store; remover `glob` e fallbacks legados (M8)
 - [ ] 3.04 `RunContext` explícito + `try/finally` no reset; `log_file` via config (M6)
