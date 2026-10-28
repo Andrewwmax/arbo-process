@@ -1,3 +1,5 @@
+import re
+from pathlib import Path
 import pytest
 from src.config import (
     WEIGHT_SIDEWALK_WIDTH,
@@ -71,3 +73,33 @@ def test_run_output_context_isolation(tmp_path):
     set_run_output_context(None)
     assert get_current_run_output_dir() is None
     assert get_output_dir("01_Pixels_Vagos") == OUTPUT_DIR / "01_Pixels_Vagos"
+
+
+def test_config_env_example_parity():
+    """
+    Testa se todas as chaves ARBO_* usadas em src/config.py estão documentadas no .env.example
+    e vice-versa, prevenindo deriva silenciosa de configuração (M11).
+    """
+    root_dir = Path(__file__).resolve().parent.parent.parent
+    config_file = root_dir / "src" / "config.py"
+    env_example_file = root_dir / ".env.example"
+
+    assert config_file.exists(), f"Arquivo config.py não encontrado em {config_file}"
+    assert env_example_file.exists(), f"Arquivo .env.example não encontrado em {env_example_file}"
+
+    config_text = config_file.read_text(encoding="utf-8")
+    env_example_text = env_example_file.read_text(encoding="utf-8")
+
+    config_keys = set(re.findall(r'[\"\'](ARBO_[A-Z0-9_]+)[\"\']', config_text))
+    env_keys = set(re.findall(r'^[#\s]*(ARBO_[A-Z0-9_]+)\s*=', env_example_text, re.MULTILINE))
+
+    missing_in_env = config_keys - env_keys
+    missing_in_config = env_keys - config_keys
+
+    assert not missing_in_env, (
+        f"Chaves ARBO_* presentes em src/config.py mas ausentes no .env.example: {sorted(missing_in_env)}"
+    )
+    assert not missing_in_config, (
+        f"Chaves ARBO_* presentes no .env.example mas não referenciadas em src/config.py: {sorted(missing_in_config)}"
+    )
+
