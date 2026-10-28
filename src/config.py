@@ -214,7 +214,7 @@ MIN_SIDEWALK_WIDTH: float = get_env("ARBO_MIN_SIDEWALK_WIDTH", 1.5, float)
 IDEAL_SIDEWALK_WIDTH: float = get_env("ARBO_IDEAL_SIDEWALK_WIDTH", 2.5, float)
 SAMPLE_DISTANCE: float = get_env("ARBO_SAMPLE_DISTANCE", 2.0, float)
 SIDEWALK_MIN_REAL_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_REAL_WIDTH", 1.0, float)
-SIDEWALK_MIN_ACCESSIBLE_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_ACCESSIBLE_WIDTH", 1.5, float)
+SIDEWALK_MIN_ACCESSIBLE_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_ACCESSIBLE_WIDTH", MIN_SIDEWALK_WIDTH, float)
 
 # Parâmetros Específicos do Módulo width_analysis (prefixo ARBO_EXTRA_ANALISES_*)
 EXTRA_SAMPLE_DISTANCE: float = get_env("ARBO_EXTRA_ANALISES_SAMPLE_DISTANCE", SAMPLE_DISTANCE, float)
@@ -238,8 +238,8 @@ WEIGHT_POWERLINE_DIST: float = get_env("ARBO_WEIGHT_POWERLINE_DIST", 0.30, float
 # ------------------------------------------------------------------------------
 # 10. LIMIARES REGULAMENTARES EM METROS (NORMALIZAÇÃO 0 A 1)
 # ------------------------------------------------------------------------------
-LIMIAR_MIN_CALCADA: float = get_env("ARBO_LIMIAR_MIN_CALCADA", 1.5, float)
-LIMIAR_IDEAL_CALCADA: float = get_env("ARBO_LIMIAR_IDEAL_CALCADA", 2.5, float)
+LIMIAR_MIN_CALCADA: float = get_env("ARBO_LIMIAR_MIN_CALCADA", MIN_SIDEWALK_WIDTH, float)
+LIMIAR_IDEAL_CALCADA: float = get_env("ARBO_LIMIAR_IDEAL_CALCADA", IDEAL_SIDEWALK_WIDTH, float)
 
 LIMIAR_MIN_POSTE: float = get_env("ARBO_LIMIAR_MIN_POSTE", 1.5, float)
 LIMIAR_IDEAL_POSTE: float = get_env("ARBO_LIMIAR_IDEAL_POSTE", 5.0, float)
