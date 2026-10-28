@@ -15,7 +15,18 @@ import numpy as np
 import rasterio
 import pyogrio
 
-from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR, DEFAULT_CRS
+from src.config import (
+    DEFAULT_CRS,
+    EXPORT_MAP_IMAGES,
+    OUTPUT_DIR,
+    OUTPUT_SUBDIR_ESPECIES,
+    OUTPUT_SUBDIR_IMAGENS,
+    OUTPUT_SUBDIR_INDICES,
+    OUTPUT_SUBDIR_MATRIZ,
+    OUTPUT_SUBDIR_METRICA,
+    OUTPUT_SUBDIR_VAGOS,
+)
+from src.io.artifact_store import get_artifact_path, get_stage_output_dir
 from src.indices.base import get_registered_index
 from src.logs.the_logger import get_app_logger
 from src.visualization.map_styles import (
@@ -42,8 +53,8 @@ logger = get_app_logger()
 
 
 def get_image_output_dir() -> Path:
-    """Retorna o diretório 05_Imagens_Artefatos dentro de 02_Outputs_Produtos/."""
-    return get_output_dir("05_Imagens_Artefatos")
+    """Retorna o diretório 05_Imagens_Artefatos via get_stage_output_dir."""
+    return get_stage_output_dir("imagens")
 
 
 def configurar_figura() -> Tuple[plt.Figure, plt.Axes]:
@@ -1154,12 +1165,8 @@ def export_all_pipeline_stage_maps(
     ref_raster_str = pipeline_params.get("raster_tif_path") if pipeline_params else None
     ref_raster_path = Path(ref_raster_str) if ref_raster_str else None
     if not ref_raster_path or not ref_raster_path.exists():
-        indices_dir = get_output_dir("01_Indices_Vegetacao") / municipio_slug
+        indices_dir = get_stage_output_dir("indices") / municipio_slug
         candidates = list(indices_dir.glob(f"*_{spec_idx}_NORMALIZADO.tif"))
-        if not candidates:
-            candidates = list(indices_dir.glob("*_NORMALIZADO.tif")) or list(
-                indices_dir.glob("*.tif")
-            )
         if candidates:
             ref_raster_path = candidates[0]
 
@@ -1179,14 +1186,11 @@ def export_all_pipeline_stage_maps(
     idx_l = spec_idx.lower()
 
     # 1. Etapa 2: Pixels Vagos
-    pixels_vagos_gpkg = (
-        get_output_dir("01_Pixels_Vagos")
-        / f"pixels_vagos_{municipio_slug}_{idx_l}.gpkg"
+    pixels_vagos_gpkg = get_artifact_path(
+        stage="vagos",
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
     )
-    if not pixels_vagos_gpkg.exists():
-        pixels_vagos_gpkg = (
-            get_output_dir("01_Pixels_Vagos") / f"pixels_vagos_{municipio_slug}.gpkg"
-        )
     if pixels_vagos_gpkg.exists():
         gdf = gpd.read_file(pixels_vagos_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_pixels_vagos.png"
@@ -1202,13 +1206,8 @@ def export_all_pipeline_stage_maps(
 
     # 2. Etapa 2: GeoTIFF de Índice de Vegetação Mascarado (NDVI, SAVI, OSAVI, MSAVI)
     veg_tif = (
-        get_output_dir("01_Pixels_Vagos") / f"{idx_l}_mascarado_{municipio_slug}.tif"
+        get_stage_output_dir("vagos") / f"{idx_l}_mascarado_{municipio_slug}.tif"
     )
-    if not veg_tif.exists():
-        veg_tif = (
-            get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif"
-        )
-
     if veg_tif.exists():
         out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_mascarado.png"
         res_map = export_raster_to_image(
@@ -1225,14 +1224,9 @@ def export_all_pipeline_stage_maps(
 
     # 3. Etapa 2 Extra: Mapa de Calor de Prioridade Térmica (PI)
     priority_tif = (
-        get_output_dir("01_Pixels_Vagos")
+        get_stage_output_dir("vagos")
         / f"mapa_prioridade_arborizacao_{municipio_slug}_{idx_l}.tif"
     )
-    if not priority_tif.exists():
-        priority_tif = (
-            get_output_dir("01_Pixels_Vagos")
-            / f"mapa_prioridade_arborizacao_{municipio_slug}.tif"
-        )
     if priority_tif.exists():
         out_png = img_dir / f"{municipio_slug}_etapa2_{idx_l}_prioridade_termica.png"
         res_map = export_raster_to_image(
@@ -1250,15 +1244,11 @@ def export_all_pipeline_stage_maps(
         rendered_images["prioridade_termica"] = res_map
 
     # 4. Etapa 3: Métrica Espacial (ME_p)
-    me_gpkg = (
-        get_output_dir("02_Metrica_Espacial")
-        / f"metrica_espacial_{municipio_slug}_{idx_l}.gpkg"
+    me_gpkg = get_artifact_path(
+        stage="metrica",
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
     )
-    if not me_gpkg.exists():
-        me_gpkg = (
-            get_output_dir("02_Metrica_Espacial")
-            / f"metrica_espacial_{municipio_slug}.gpkg"
-        )
     if me_gpkg.exists():
         gdf = gpd.read_file(me_gpkg)
         out_png = img_dir / f"{municipio_slug}_etapa3_{idx_l}_metrica_espacial.png"
@@ -1276,15 +1266,11 @@ def export_all_pipeline_stage_maps(
         rendered_images["etapa3_metrica_espacial"] = res_map
 
     # 5. Etapa 4: Matriz de Decisão
-    matriz_gpkg = (
-        get_output_dir("03_Matriz_Decisao")
-        / f"matriz_decisao_{municipio_slug}_{idx_l}.gpkg"
+    matriz_gpkg = get_artifact_path(
+        stage="matriz",
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
     )
-    if not matriz_gpkg.exists():
-        matriz_gpkg = (
-            get_output_dir("03_Matriz_Decisao")
-            / f"matriz_decisao_{municipio_slug}.gpkg"
-        )
     if matriz_gpkg.exists():
         out_png = img_dir / f"{municipio_slug}_etapa4_{idx_l}_matriz_decisao.png"
         res_map = export_decision_matrix_map(
@@ -1300,15 +1286,11 @@ def export_all_pipeline_stage_maps(
         rendered_images["etapa4_matriz_decisao"] = res_map
 
     # 6. Etapa 5: Seleção de Espécies (inclui observação dos parâmetros na parte inferior)
-    especies_gpkg = (
-        get_output_dir("04_Selecao_Especies")
-        / f"especies_selecionadas_{municipio_slug}_{idx_l}.gpkg"
+    especies_gpkg = get_artifact_path(
+        stage="especies",
+        municipio_slug=municipio_slug,
+        spectral_index=spec_idx,
     )
-    if not especies_gpkg.exists():
-        especies_gpkg = (
-            get_output_dir("04_Selecao_Especies")
-            / f"especies_selecionadas_{municipio_slug}.gpkg"
-        )
     if especies_gpkg.exists():
         out_png = img_dir / f"{municipio_slug}_etapa5_{idx_l}_especies_selecionadas.png"
         res_map = export_species_selection_map(
@@ -1338,9 +1320,9 @@ def export_all_pipeline_stage_maps(
 STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     "etapa2_pixels_vagos": {
         "title": "Painel Comparativo: Pixels Vagos Consolidados (Etapa 2) — ES",
-        "subfolder": "01_Pixels_Vagos",
+        "subfolder": OUTPUT_SUBDIR_VAGOS,
+        "stage": "vagos",
         "file_pattern": "pixels_vagos_{slug}_{idx}.gpkg",
-        "fallback_pattern": "pixels_vagos_{slug}.gpkg",
         "type": "vector",
         "column": None,
         "cmap": "viridis",
@@ -1351,9 +1333,8 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     },
     "etapa2_ndvi_mascarado": {
         "title": "Painel Comparativo: Cobertura Vegetal Mascarada (Etapa 2) — ES",
-        "subfolder": "01_Pixels_Vagos",
+        "subfolder": OUTPUT_SUBDIR_VAGOS,
         "file_pattern": "{idx}_mascarado_{slug}.tif",
-        "fallback_pattern": "ndvi_mascarado_{slug}.tif",
         "type": "raster",
         "cmap": COLOR_PALETTES["ndvi"],
         "shared_colorbar": True,
@@ -1363,9 +1344,8 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     },
     "prioridade_termica": {
         "title": "Painel Comparativo: Índice de Prioridade de Arborização (PI) — ES",
-        "subfolder": "01_Pixels_Vagos",
+        "subfolder": OUTPUT_SUBDIR_VAGOS,
         "file_pattern": "mapa_prioridade_arborizacao_{slug}_{idx}.tif",
-        "fallback_pattern": "mapa_prioridade_arborizacao_{slug}.tif",
         "type": "raster",
         "cmap": COLOR_PALETTES["priority"],
         "shared_colorbar": True,
@@ -1377,9 +1357,9 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     },
     "etapa3_metrica_espacial": {
         "title": "Painel Comparativo: Métrica Espacial de Aptidão ME_p (Etapa 3) — ES",
-        "subfolder": "02_Metrica_Espacial",
+        "subfolder": OUTPUT_SUBDIR_METRICA,
+        "stage": "metrica",
         "file_pattern": "metrica_espacial_{slug}_{idx}.gpkg",
-        "fallback_pattern": "metrica_espacial_{slug}.gpkg",
         "type": "vector",
         "column": "me_p",
         "cmap": COLOR_PALETTES["spatial_metric"],
@@ -1390,9 +1370,9 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     },
     "etapa4_matriz_decisao": {
         "title": "Painel Comparativo: Matriz de Decisão e Aptidão Física (Etapa 4) — ES",
-        "subfolder": "03_Matriz_Decisao",
+        "subfolder": OUTPUT_SUBDIR_MATRIZ,
+        "stage": "matriz",
         "file_pattern": "matriz_decisao_{slug}_{idx}.gpkg",
-        "fallback_pattern": "matriz_decisao_{slug}.gpkg",
         "type": "vector",
         "layer": "centroides_avaliados",
         "column": "me_p",
@@ -1404,9 +1384,9 @@ STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     },
     "etapa5_especies_selecionadas": {
         "title": "Painel Comparativo: Espécies Arbóreas Nativas Recomendadas (Etapa 5) — ES",
-        "subfolder": "04_Selecao_Especies",
+        "subfolder": OUTPUT_SUBDIR_ESPECIES,
+        "stage": "especies",
         "file_pattern": "especies_selecionadas_{slug}_{idx}.gpkg",
-        "fallback_pattern": "especies_selecionadas_{slug}.gpkg",
         "type": "vector",
         "column": "especie_recomendada",
         "cmap": COLOR_PALETTES["species_qualitative"],
@@ -1467,9 +1447,9 @@ def export_comparative_multiarea_map(
         return None
 
     cfg = STAGE_COMPARATIVE_CONFIGS[resolved_key]
-    target_dir = output_dir or (OUTPUT_DIR / "05_Imagens_Artefatos")
+    target_dir = output_dir or get_stage_output_dir("imagens")
     target_dir.mkdir(parents=True, exist_ok=True)
-    stage_dir = OUTPUT_DIR / cfg["subfolder"]
+    stage_subfolder = str(cfg["subfolder"])
 
     municipio_specs = [
         {"slug": "saomateus_litoraneo", "aliases": ["saomateus_litoraneo", "saomateus", "sao_mateus"], "title": "Bairro Litorâneo — São Mateus"},
@@ -1491,6 +1471,7 @@ def export_comparative_multiarea_map(
     )
 
     idx_l = spectral_index.lower() if spectral_index else "ndvi"
+    stage_ident = cfg.get("stage")
 
     found_any = False
     for spec in municipio_specs:
@@ -1503,37 +1484,38 @@ def export_comparative_multiarea_map(
             for r_dir in matching_runs:
                 if not r_dir.is_dir():
                     continue
-                cand_sub = r_dir / cfg["subfolder"]
-                cand_file = cand_sub / cfg["file_pattern"].format(slug=cand_slug, idx=idx_l)
+                if stage_ident:
+                    cand_file = get_artifact_path(
+                        stage=str(stage_ident),
+                        municipio_slug=cand_slug,
+                        spectral_index=idx_l,
+                        base_dir=r_dir,
+                    )
+                else:
+                    cand_sub = get_stage_output_dir(stage_subfolder, base_dir=r_dir)
+                    cand_file = cand_sub / str(cfg["file_pattern"]).format(
+                        slug=cand_slug, idx=idx_l
+                    )
                 if cand_file.exists():
                     file_path = cand_file
-                    break
-                fb_pattern = cfg.get(
-                    "fallback_pattern",
-                    cfg["file_pattern"].replace("_{idx}", "").replace("{idx}_", ""),
-                )
-                cand_fb = cand_sub / fb_pattern.format(slug=cand_slug)
-                if cand_fb.exists():
-                    file_path = cand_fb
                     break
 
             if file_path and file_path.exists():
                 break
 
             # 2. Busca na pasta de saída base (OUTPUT_DIR / subfolder)
-            candidate_with_idx = stage_dir / cfg["file_pattern"].format(
-                slug=cand_slug, idx=idx_l
-            )
-            if candidate_with_idx.exists():
-                file_path = candidate_with_idx
-                break
-            fb_pattern = cfg.get(
-                "fallback_pattern",
-                cfg["file_pattern"].replace("_{idx}", "").replace("{idx}_", ""),
-            )
-            candidate_fb = stage_dir / fb_pattern.format(slug=cand_slug)
-            if candidate_fb.exists():
-                file_path = candidate_fb
+            if stage_ident:
+                candidate = get_artifact_path(
+                    stage=str(stage_ident),
+                    municipio_slug=cand_slug,
+                    spectral_index=idx_l,
+                )
+            else:
+                candidate = get_stage_output_dir(stage_subfolder) / str(cfg["file_pattern"]).format(
+                    slug=cand_slug, idx=idx_l
+                )
+            if candidate.exists():
+                file_path = candidate
                 break
 
         if file_path and file_path.exists():
