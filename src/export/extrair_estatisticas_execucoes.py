@@ -23,6 +23,10 @@ import pandas as pd
 import rasterio
 import geopandas as gpd
 
+from src.logs.the_logger import get_app_logger
+
+logger = get_app_logger()
+
 # Diretórios padrão das execuções reais
 DEFAULT_RUN_DIRS = {
     "Colatina (São Silvano)": "/mnt/01969D9544CEF769/GDRIVE/Momentum/Outputs/20261006_105936_colatina_saosilvano",
@@ -45,7 +49,7 @@ def extrair_estatisticas_calcadas(run_dirs):
     for nome, d in run_dirs.items():
         json_path = os.path.join(d, "estatisticas_calcadas.json")
         if not os.path.exists(json_path):
-            print(f"[AVISO] Arquivo não encontrado: {json_path}")
+            logger.warning(f"Arquivo não encontrado: {json_path}")
             continue
         with open(json_path, "r", encoding="utf-8") as f:
             dados = json.load(f)
@@ -200,45 +204,45 @@ def main():
     parser.add_argument("--output-csv", action="store_true", help="Salva resumos em formato CSV no diretório atual")
     args = parser.parse_args()
 
-    print("=" * 80)
-    print("EXTRAÇÃO E CONSOLIDAÇÃO DOS DADOS REAIS — PIPELINE ARBO-PROCESS")
-    print("=" * 80)
+    logger.info("=" * 80)
+    logger.info("EXTRAÇÃO E CONSOLIDAÇÃO DOS DADOS REAIS — PIPELINE ARBO-PROCESS")
+    logger.info("=" * 80)
 
     # 1. Calçadas
-    print("\n--- 1. METRICA DE CALÇADAS URBANAS (estatisticas_calcadas.json) ---")
+    logger.info("--- 1. METRICA DE CALÇADAS URBANAS (estatisticas_calcadas.json) ---")
     df_calc = extrair_estatisticas_calcadas(DEFAULT_RUN_DIRS)
     colunas_calc = [
         "local", "total_measurements", "total_linear_km", "mean_width",
         "median_width", "min_width", "max_width", "std_width",
         "less_than_1m_pct", "real_sidewalks_pct", "accessible_sidewalks_pct"
     ]
-    print(df_calc[colunas_calc].to_string(index=False))
+    logger.info("\n" + df_calc[colunas_calc].to_string(index=False))
 
     # 2. Radiometria e Vegetação
-    print("\n--- 2. INDICADORES RADIOMÉTRICOS E PRIORIDADE (Rasters GeoTIFF) ---")
+    logger.info("--- 2. INDICADORES RADIOMÉTRICOS E PRIORIDADE (Rasters GeoTIFF) ---")
     df_rad = extrair_estatisticas_radiometricas(DEFAULT_RUN_DIRS, RASTER_PREFIXES)
-    print(df_rad.to_string(index=False))
+    logger.info("\n" + df_rad.to_string(index=False))
 
     # 3. Métrica Espacial e Matriz de Decisão
-    print("\n--- 3. MÉTRICA ESPACIAL (ME_p) E MATRIZ DE DECISÃO ---")
+    logger.info("--- 3. MÉTRICA ESPACIAL (ME_p) E MATRIZ DE DECISÃO ---")
     df_met = extrair_estatisticas_metrica_decisao(DEFAULT_RUN_DIRS)
-    print(df_met.to_string(index=False))
+    logger.info("\n" + df_met.to_string(index=False))
 
     # 4. Seleção de Espécies
-    print("\n--- 4. RECOMENDAÇÃO AUTOMATIZADA DE ESPÉCIES NATIVAS ---")
+    logger.info("--- 4. RECOMENDAÇÃO AUTOMATIZADA DE ESPÉCIES NATIVAS ---")
     df_esp = extrair_especies_selecionadas(DEFAULT_RUN_DIRS)
-    print(df_esp.to_string(index=False))
+    logger.info("\n" + df_esp.to_string(index=False))
 
     if args.output_csv:
         df_calc.to_csv("resumo_estatisticas_calcadas.csv", index=False)
         df_rad.to_csv("resumo_estatisticas_radiometricas.csv", index=False)
         df_met.to_csv("resumo_estatisticas_metrica_decisao.csv", index=False)
         df_esp.to_csv("resumo_especies_selecionadas.csv", index=False)
-        print("\n[OK] Arquivos CSV exportados com sucesso!")
+        logger.info("Arquivos CSV exportados com sucesso!")
 
-    print("\n" + "=" * 80)
-    print("PROCESSAMENTO FINALIZADO.")
-    print("=" * 80)
+    logger.info("=" * 80)
+    logger.info("PROCESSAMENTO FINALIZADO.")
+    logger.info("=" * 80)
 
 
 if __name__ == "__main__":

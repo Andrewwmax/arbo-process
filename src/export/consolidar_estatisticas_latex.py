@@ -26,6 +26,10 @@ import pandas as pd
 import rasterio
 import geopandas as gpd
 
+from src.logs.the_logger import get_app_logger
+
+logger = get_app_logger()
+
 # Configuração dos municípios padrão do estudo
 MUNICIPIOS_PADRAO = [
     {
@@ -1174,38 +1178,38 @@ def executar_consolidacao(
     tpl_path = Path(template_tex_path)
     exp_dir = Path(export_dir) if export_dir else out_root
 
-    print("=" * 80)
-    print("CONSOLIDAÇÃO ESTATÍSTICA E GERAÇÃO DE LATEX — ARBO-PROCESS")
-    print("=" * 80)
+    logger.info("=" * 80)
+    logger.info("CONSOLIDAÇÃO ESTATÍSTICA E GERAÇÃO DE LATEX — ARBO-PROCESS")
+    logger.info("=" * 80)
 
     # 1. Resolver pastas mais recentes
     run_dirs = find_latest_run_directories(out_root)
-    print(f"\n[INFO] Diretórios de execução identificados ({len(run_dirs)}):")
+    logger.info(f"Diretórios de execução identificados ({len(run_dirs)}):")
     for slug, p in run_dirs.items():
-        print(f"  - {slug}: {p.name}")
+        logger.info(f"  - {slug}: {p.name}")
 
     # 2. Extrações
-    print("\n[INFO] Extraindo dados de calçadas...")
+    logger.info("Extraindo dados de calçadas...")
     df_calc = extrair_estatisticas_calcadas(run_dirs)
 
-    print("[INFO] Extraindo indicadores radiométricos e prioridade...")
+    logger.info("Extraindo indicadores radiométricos e prioridade...")
     df_rad = extrair_estatisticas_radiometricas(run_dirs)
 
-    print("[INFO] Extraindo métrica espacial e matriz de decisão...")
+    logger.info("Extraindo métrica espacial e matriz de decisão...")
     df_met = extrair_estatisticas_metrica_decisao(run_dirs)
 
-    print("[INFO] Extraindo recomendação botânica multicritério...")
+    logger.info("Extraindo recomendação botânica multicritério...")
     df_esp, df_pivot = extrair_especies_selecionadas(run_dirs)
 
     # 3. Exportar CSVs
-    print(f"\n[INFO] Exportando arquivos CSV em {exp_dir}...")
+    logger.info(f"Exportando arquivos CSV em {exp_dir}...")
     csv_paths = exportar_csvs_consolidados(df_calc, df_rad, df_met, df_esp, exp_dir)
     for k, p in csv_paths.items():
-        print(f"  [OK] CSV ({k}): {p.name}")
+        logger.info(f"  [OK] CSV ({k}): {p.name}")
 
     # 4. Preenchimento de LaTeX
     tex_out_path = exp_dir / "tabelas_preenchidas.tex"
-    print(f"\n[INFO] Carregando template base: {tpl_path}...")
+    logger.info(f"Carregando template base: {tpl_path}...")
     if tpl_path.exists():
         with open(tpl_path, "r", encoding="utf-8") as f:
             template_tex = f.read()
@@ -1220,22 +1224,22 @@ def executar_consolidacao(
 
         with open(tex_out_path, "w", encoding="utf-8") as f:
             f.write(filled_tex)
-        print(f"  [OK] Documento LaTeX gerado: {tex_out_path}")
+        logger.info(f"  [OK] Documento LaTeX gerado: {tex_out_path}")
 
         # Salvar cópia também no diretório src/export para conveniência
         src_export_tex = Path(__file__).parent / "tabelas_preenchidas.tex"
         with open(src_export_tex, "w", encoding="utf-8") as f:
             f.write(filled_tex)
-        print(f"  [OK] Cópia em src/export: {src_export_tex}")
+        logger.info(f"  [OK] Cópia em src/export: {src_export_tex}")
     else:
-        print(
-            f"  [AVISO] Template base não encontrado em {tpl_path}. Pulo da geração LaTeX."
+        logger.warning(
+            f"  Template base não encontrado em {tpl_path}. Pulo da geração LaTeX."
         )
         filled_tex = ""
 
-    print("\n" + "=" * 80)
-    print("CONSOLIDAÇÃO ESTATÍSTICA E GERAÇÃO DE LATEX FINALIZADAS COM SUCESSO!")
-    print("=" * 80)
+    logger.info("=" * 80)
+    logger.info("CONSOLIDAÇÃO ESTATÍSTICA E GERAÇÃO DE LATEX FINALIZADAS COM SUCESSO!")
+    logger.info("=" * 80)
 
     return {
         "run_dirs": run_dirs,
