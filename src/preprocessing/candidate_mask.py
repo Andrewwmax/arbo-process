@@ -20,8 +20,14 @@ from shapely.geometry import Polygon, Point
 
 from src.config import (
     MAX_INDEX_THRESHOLD,
+    MAX_NDVI_THRESHOLD,
     MIN_SIDEWALK_WIDTH,
+    IDEAL_SIDEWALK_WIDTH,
     DEFAULT_CRS,
+    DEFAULT_BAND_RED,
+    DEFAULT_BAND_NIR,
+    MAX_SEARCH_DISTANCE_M,
+    NDVI_DENSE_CANOPY_THRESHOLD,
     get_output_dir,
 )
 from src.logs.the_logger import get_app_logger
@@ -37,8 +43,8 @@ def preprocess_and_normalize_spectral_raster(
     output_dir: Union[str, Path],
     municipio_slug: str,
     spectral_index: str = "NDVI",
-    red_band: int = 3,
-    nir_band: int = 4,
+    red_band: int = DEFAULT_BAND_RED,
+    nir_band: int = DEFAULT_BAND_NIR,
     normalization_method: str = "minmax",
     overwrite: bool = True,
 ) -> Path:
@@ -136,7 +142,7 @@ def extract_sidewalk_width(geometry: Polygon) -> float:
 def assign_local_width_from_analysis(
     centroids_gdf: gpd.GeoDataFrame,
     width_pts_gdf: gpd.GeoDataFrame,
-    max_search_distance: float = 5.0,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Atribui a largura local exata L_c a cada centroide candidato utilizando cKDTree sobre os pontos
@@ -179,7 +185,7 @@ def extract_vacant_centroids_from_raster_data(
     max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
-    max_search_distance: float = 5.0,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame de Centroides.
@@ -225,7 +231,7 @@ def extract_vacant_centroids_from_raster_data(
             joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
         )
     elif "largura_calcada_m" not in joined_gdf.columns:
-        joined_gdf["largura_calcada_m"] = 2.5
+        joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
 
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
     logger.info(f"Centroides de pixels vagos extraídos: {len(filtered_gdf)} pontos candidatos.")
@@ -240,9 +246,9 @@ def process_ndvi_tif_file(
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
     spectral_index: str = "NDVI",
-    red_band: int = 3,
-    nir_band: int = 4,
-    max_search_distance: float = 5.0,
+    red_band: int = DEFAULT_BAND_RED,
+    nir_band: int = DEFAULT_BAND_NIR,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Lê um arquivo GeoTIFF de vegetação (.tif) via Rasterio e extrai os centroides de pixels vagos.
@@ -570,8 +576,8 @@ def compute_radiometric_statistics_from_raster(
         }
 
     veg_mean = float(valid.mean())
-    denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
-    vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+    denso_pct = float((valid >= NDVI_DENSE_CANOPY_THRESHOLD).sum() / len(valid) * 100.0)
+    vagos_pct = float((valid < MAX_NDVI_THRESHOLD).sum() / len(valid) * 100.0)
 
     prio_mean = float("nan")
     if priority_raster_path and Path(priority_raster_path).exists():

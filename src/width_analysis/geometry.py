@@ -8,6 +8,7 @@ from pathlib import Path
 import geopandas as gpd
 from shapely.geometry import Polygon, MultiPolygon
 from shapely.validation import make_valid
+from src.config import MIN_HOLE_AREA_M2, MIN_POLYGON_AREA_M2
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -75,18 +76,18 @@ def load_all_polygons(file_path: str) -> List[Polygon]:
         if cleaned is None:
             continue
         if isinstance(cleaned, Polygon):
-            if cleaned.area > 0.1:
+            if cleaned.area > MIN_POLYGON_AREA_M2:
                 polygons.append(cleaned)
         elif isinstance(cleaned, MultiPolygon):
             for sub_p in cleaned.geoms:
-                if not sub_p.is_empty and sub_p.area > 0.1:
+                if not sub_p.is_empty and sub_p.area > MIN_POLYGON_AREA_M2:
                     polygons.append(sub_p)
 
     logger.info(f"[width_analysis] Total de feições de calçada extraídas para análise: {len(polygons)}")
     return polygons
 
 
-def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = 0.5) -> Optional[Union[Polygon, MultiPolygon]]:
+def clean_geometry(geom: Union[Polygon, MultiPolygon], min_hole_area: float = MIN_HOLE_AREA_M2) -> Optional[Union[Polygon, MultiPolygon]]:
     """
     Corrige geometrias inválidas via make_valid() e remove furos/buracos internos pequenos.
     Retorna None se a geometria não contiver polígonos válidos (ex: linhas ou pontos espúrios).

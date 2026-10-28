@@ -8,6 +8,13 @@ e artefatos de eixos mediais, sem modificar o cálculo geométrico fundamental.
 from typing import List, Tuple
 import numpy as np
 from src.width_analysis.measurement import WidthMeasurement
+from src.width_analysis.utils import (
+    MAX_WIDTH,
+    SPIKE_RATIO,
+    SPIKE_DIFF,
+    MIN_WIDTH,
+    WINDOW_DISTANCE,
+)
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -15,11 +22,11 @@ logger = get_app_logger()
 
 def filter_width_measurements(
     measurements: List[WidthMeasurement],
-    max_width: float = 6.0,
-    spike_ratio: float = 2.0,
-    spike_diff: float = 1.5,
-    min_width: float = 0.0,
-    window_distance: float = 6.0,
+    max_width: float = MAX_WIDTH,
+    spike_ratio: float = SPIKE_RATIO,
+    spike_diff: float = SPIKE_DIFF,
+    min_width: float = MIN_WIDTH,
+    window_distance: float = WINDOW_DISTANCE,
 ) -> Tuple[List[WidthMeasurement], List[WidthMeasurement]]:
     """
     Aplica filtro determinístico posterior ao processamento nas medições de largura.

@@ -7,7 +7,9 @@ import numpy as np
 from scipy.spatial import Voronoi
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point
 from shapely.ops import linemerge, unary_union
+from src.config import EXTRA_SIMPLIFY_TOLERANCE
 from src.logs.the_logger import get_app_logger
+from src.width_analysis.utils import MINIMUM_BRANCH_LENGTH
 
 logger = get_app_logger()
 
@@ -136,7 +138,7 @@ def extract_skeleton(geom: Union[Polygon, MultiPolygon], sample_dist: float = 0.
 
     # Filtra arestas do Voronoi contidas no polígono com tolerância a corredores estreitos
     inside_lines = []
-    buffered_geom = geom.buffer(0.05)
+    buffered_geom = geom.buffer(EXTRA_SIMPLIFY_TOLERANCE)
     for v1_idx, v2_idx in vor.ridge_vertices:
         if v1_idx >= 0 and v2_idx >= 0:
             p1 = Point(vor.vertices[v1_idx])
@@ -166,7 +168,7 @@ def extract_skeleton(geom: Union[Polygon, MultiPolygon], sample_dist: float = 0.
 
 def simplify_skeleton(
     skeleton: Union[LineString, MultiLineString],
-    min_branch_length: float = 3.0,
+    min_branch_length: float = MINIMUM_BRANCH_LENGTH,
 ) -> Union[LineString, MultiLineString]:
     """
     Simplifica o skeleton removendo espículas secundárias e preservando TODOS os ramos

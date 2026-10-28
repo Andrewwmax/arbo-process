@@ -23,6 +23,7 @@ from src.config import (
     validate_weights,
     get_output_dir,
     MIN_SIDEWALK_WIDTH,
+    SENTINEL_NO_LAYER_DISTANCE,
 )
 from src.logs.the_logger import get_app_logger
 
@@ -85,7 +86,7 @@ def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDa
     Sporta geometrias de ponto, linha, polígono e geometrias multipartes (MultiPoint, MultiLineString, MultiPolygon).
     """
     if target_gdf is None or target_gdf.empty:
-        return np.full(len(points_gdf), 9999.0)
+        return np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE)
         
     pts_coords = np.array([(geom.x, geom.y) for geom in points_gdf.geometry])
     
@@ -106,7 +107,7 @@ def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDa
             target_pts.extend(list(geom.exterior.coords))
             
     if not target_pts:
-        return np.full(len(points_gdf), 9999.0)
+        return np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE)
         
     tree = cKDTree(target_pts)
     distances, _ = tree.query(pts_coords)

@@ -41,6 +41,8 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 
+from src.config import RANDOM_SEED
+
 try:
     import geopandas as gpd
     import pandas as pd
@@ -283,7 +285,7 @@ class EnvironmentalMapScale:
         # Armazena amostra para percentis agregados caso necessário
         if self.mode == ScaleMode.PERCENTILE:
             if len(arr_clean) > 500_000:
-                sample = np.random.choice(arr_clean, size=200_000, replace=False)
+                sample = np.random.default_rng(RANDOM_SEED).choice(arr_clean, size=200_000, replace=False)
                 self._raw_samples.append(sample)
             else:
                 self._raw_samples.append(arr_clean)

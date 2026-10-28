@@ -23,6 +23,11 @@ from src.config import (
     EXCLUDED_FOLIAGE_NEAR_DRAIN,
     SCORE_BONUS_FAUNA,
     SCORE_BONUS_GROWTH,
+    LIMIAR_MIN_FIACAO,
+    BUFFER_BUEIRO_M,
+    DIST_MIN_TUBULACAO_RAIZ_M,
+    SENTINEL_BOTANICAL_DISTANCE,
+    IDEAL_SIDEWALK_WIDTH,
 )
 from src.logs.the_logger import get_app_logger
 
@@ -141,17 +146,17 @@ def classify_compliant_species_for_site(
     fiacao = bool(
         site_params.get("fiacao_presente", False)
         or site_params.get("colisao_fiacao", 1) == 0
-        or float(site_params.get("d_re", 99.0)) < 1.5
+        or float(site_params.get("d_re", SENTINEL_BOTANICAL_DISTANCE)) < LIMIAR_MIN_FIACAO
     )
     tubulacao = bool(
         site_params.get("tubulacao_proxima", False)
         or site_params.get("colisao_tubulacao", 1) == 0
         or site_params.get("colisao_gas", 1) == 0
-        or float(site_params.get("d_tubulacao", 99.0)) < 2.0
+        or float(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE)) < DIST_MIN_TUBULACAO_RAIZ_M
     )
     bueiro = bool(
         site_params.get("bueiro_proximo", False)
-        or float(site_params.get("d_bueiro", 99.0)) < 5.0
+        or float(site_params.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE)) < BUFFER_BUEIRO_M
     )
 
     keep_indices = []
@@ -348,14 +353,14 @@ def select_best_species_for_centroids(
         if row.get("me_p", 0.0) <= 0.0:
             continue
 
-        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or row.get("d_re", 99.0) < 1.5)
+        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or row.get("d_re", SENTINEL_BOTANICAL_DISTANCE) < LIMIAR_MIN_FIACAO)
         tubulacao = bool(
             row.get("colisao_tubulacao", 1) == 0
             or row.get("colisao_gas", 1) == 0
-            or row.get("d_tubulacao", 99.0) < 2.0
+            or row.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE) < DIST_MIN_TUBULACAO_RAIZ_M
         )
-        bueiro = bool(row.get("d_bueiro", 99.0) < 5.0)
-        calcada_w = round(float(row.get("largura_calcada_m", 2.5)), 1)
+        bueiro = bool(row.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE) < BUFFER_BUEIRO_M)
+        calcada_w = round(float(row.get("largura_calcada_m", IDEAL_SIDEWALK_WIDTH)), 1)
 
         cache_key = (fiacao, tubulacao, bueiro, calcada_w)
 
