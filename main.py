@@ -17,7 +17,7 @@ import geopandas as gpd
 
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional, List
+from typing import Dict, Optional
 
 try:
     from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
@@ -33,11 +33,9 @@ from src.config import (
     OUTPUT_DIR,
     get_output_dir,
     set_run_output_context,
-    get_current_run_output_dir,
     AVAILABLE_LOCATIONS,
     DEFAULT_LOCATION,
     LOCATION_ALIASES,
-    LOCATION_PREFIX_MAP,
     KEYWORDS_CALCADA,
     KEYWORDS_POSTE,
     KEYWORDS_TENSAO_BT,
@@ -56,9 +54,7 @@ from src.config import (
     CUSTOM_FUSED_RASTER_PATH,
     CUSTOM_SIDEWALK_VECTOR_PATH,
     CUSTOM_SPECIES_CSV_PATH,
-    MAX_NDVI_THRESHOLD,
     MAX_INDEX_THRESHOLD,
-    MAX_VEGETATION_INDEX_THRESHOLD,
     MIN_SIDEWALK_WIDTH,
     SAMPLE_DISTANCE,
     DBSCAN_RADIUS_M,
@@ -75,10 +71,9 @@ from src.config import (
     EXPORT_COMPARATIVES,
     EXPORT_STATISTICS_LATEX,
     SIDEWALK_MIN_REAL_WIDTH,
-    SIDEWALK_MIN_ACCESSIBLE_WIDTH,
 )
 from src.export.consolidar_estatisticas_latex import executar_consolidacao
-from src.logs.the_logger import LoggerManager, get_app_logger
+from src.logs.the_logger import get_app_logger
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
     save_candidate_centroids_artifact,

@@ -9,7 +9,6 @@ Implementa:
 
 from __future__ import annotations
 
-from typing import Any
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import numpy as np

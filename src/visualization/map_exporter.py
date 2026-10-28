@@ -12,7 +12,6 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import rasterio
-from rasterio.plot import show
 import pyogrio
 
 from src.config import get_output_dir, EXPORT_MAP_IMAGES, OUTPUT_DIR, DEFAULT_CRS
@@ -25,8 +24,6 @@ from src.visualization.map_styles import (
     VECTOR_STYLES,
     INFRASTRUCTURE_COLORS,
     INFRASTRUCTURE_STYLES,
-    CRS_FOOTER_STRING,
-    OUTPUT_FORMATS,
     ZORDER,
     SPECIES_TOP5_COLORS,
     SPECIES_OTHER_COLOR,
@@ -1458,7 +1455,7 @@ def export_comparative_multiarea_map(
     if not export_enabled or not EXPORT_MAP_IMAGES:
         return None
 
-    from src.visualization.map_scale import MapCollection, ScaleMode
+    from src.visualization.map_scale import MapCollection
 
     resolved_key = STAGE_KEY_ALIASES.get(stage_key, stage_key)
     if resolved_key not in STAGE_COMPARATIVE_CONFIGS:

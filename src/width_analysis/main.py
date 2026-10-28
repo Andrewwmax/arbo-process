@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 import geopandas as gpd
-from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString
+from shapely.geometry import LineString
 
-from src.width_analysis.geometry import load_polygon, clean_geometry, load_all_polygons
+from src.width_analysis.geometry import load_all_polygons
 from src.width_analysis.skeleton import extract_skeleton, simplify_skeleton
 from src.width_analysis.sampling import sample_centerline, compute_tangent, compute_normal
 from src.width_analysis.measurement import compute_local_width, WidthMeasurement

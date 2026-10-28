@@ -4,15 +4,8 @@ from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
 )
 from src.config import (
-    WEIGHT_SIDEWALK_WIDTH,
-    WEIGHT_POST_DISTANCE,
-    WEIGHT_POWERLINE_DIST,
     LIMIAR_MIN_CALCADA,
     LIMIAR_IDEAL_CALCADA,
-    LIMIAR_MIN_POSTE,
-    LIMIAR_IDEAL_POSTE,
-    LIMIAR_MIN_FIACAO,
-    LIMIAR_IDEAL_FIACAO,
 )
 
 

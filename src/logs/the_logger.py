@@ -3,7 +3,6 @@ import sys
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from typing import Optional
 from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
 
 

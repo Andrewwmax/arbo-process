@@ -3,9 +3,6 @@ Testes unitários para resolução de insumos com especificidade de subpastas,
 padrões no .env e logging com trace.
 """
 
-from pathlib import Path
-import tempfile
-import pytest
 
 from src.utils import find_matching_file, find_base_multispectral_raster
 from main import resolve_municipality_data_paths

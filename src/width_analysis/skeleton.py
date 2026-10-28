@@ -2,7 +2,7 @@
 Módulo skeleton.py: Extração e simplificação do eixo central (Skeleton / Medial Axis).
 """
 
-from typing import Union, List, Any
+from typing import Union, Any
 import numpy as np
 from scipy.spatial import Voronoi
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point

@@ -11,7 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 import numpy as np
 import rasterio
-from rasterio.profiles import DefaultGTiffProfile
 
 from src.indices.base import IndexResult
 

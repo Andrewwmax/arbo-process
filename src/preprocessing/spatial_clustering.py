@@ -2,11 +2,9 @@
 Módulo spatial_clustering.py: Agrupamento espacial por densidade (DBSCAN) e consolidação de covas.
 """
 
-from typing import Optional
 import numpy as np
 import geopandas as gpd
 from sklearn.cluster import DBSCAN
-from shapely.geometry import Point
 
 from src.config import DBSCAN_RADIUS_M
 from src.logs.the_logger import get_app_logger

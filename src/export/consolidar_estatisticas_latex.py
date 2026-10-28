@@ -14,13 +14,12 @@ Autor: Equipe arbo-process / Momentum
 Data: 2026-10-09
 """
 
-import os
 import re
 import glob
 import json
 import argparse
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, Optional, Tuple, Any
 
 import numpy as np
 import pandas as pd

@@ -2,7 +2,6 @@
 Testes unitários para o motor de classificação e seleção botânica (src/species_selection/botanical_engine.py).
 """
 
-import pytest
 import pandas as pd
 import numpy as np
 

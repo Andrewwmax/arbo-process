@@ -4,13 +4,10 @@ Testes unitários para o módulo de estatísticas de calçadas (src/analysis/sid
 
 import tempfile
 import json
-from pathlib import Path
 import geopandas as gpd
-from shapely.geometry import Point, LineString, Polygon
-import pytest
+from shapely.geometry import Point, LineString
 
 from src.analysis.sidewalk_statistics import (
-    SidewalkStatsResult,
     compute_sidewalk_statistics,
     format_statistics_table,
     export_sidewalk_statistics_artifacts,

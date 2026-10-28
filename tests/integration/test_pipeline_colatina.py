@@ -1,13 +1,9 @@
-import os
-from pathlib import Path
-import pytest
 import geopandas as gpd
 import pandas as pd
 from src.config import DATA_DIR
 from src.preprocessing.candidate_mask import filter_vacant_centroids
 from src.metrics.spatial_metric import calculate_spatial_metric_value
 from src.decision_matrix.buffers_exclusion import (
-    generate_exclusion_buffers,
     apply_decision_matrix_exclusions,
 )
 from src.species_selection.botanical_engine import select_best_species_for_centroids

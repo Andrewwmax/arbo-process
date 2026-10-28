@@ -6,18 +6,16 @@ barra de escala gr√°fica, rosa dos ventos, minimapa de contexto (Estado + Munic√
 """
 
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import geopandas as gpd
-from shapely.geometry import box
 import pyproj
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
-from src.config import DATA_DIR, SUBDIR_CONTEXTO_REGIONAL, DEFAULT_CRS
+from src.config import DATA_DIR, SUBDIR_CONTEXTO_REGIONAL
 from src.visualization.map_styles import (
     MAP_RENDER_CONFIG,
-    NEATLINE_CONFIG,
     INSET_MAP_CONFIG,
     ZORDER,
     CRS_FOOTER_STRING,

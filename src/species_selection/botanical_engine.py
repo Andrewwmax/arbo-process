@@ -7,7 +7,7 @@ e ranqueando a Espécie Ideal.
 """
 
 import re
-from typing import Dict, Any, List, Optional, Tuple, Union
+from typing import Dict, Any, Optional, Tuple
 from pathlib import Path
 import numpy as np
 import pandas as pd

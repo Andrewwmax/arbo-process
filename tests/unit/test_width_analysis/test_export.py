@@ -1,4 +1,3 @@
-import pytest
 from pathlib import Path
 from shapely.geometry import Point, LineString
 from src.width_analysis.measurement import WidthMeasurement

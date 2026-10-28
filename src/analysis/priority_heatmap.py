@@ -6,13 +6,13 @@ Calcula a inversão do NDVI (Índice de Exposição EI = 1.0 - NDVI), estatísti
 """
 
 from pathlib import Path
-from typing import Tuple, Optional
+from typing import Tuple
 import numpy as np
 import scipy.ndimage as ndimage
 import rasterio
 import geopandas as gpd
 
-from src.config import FOCAL_WINDOW_SIZE, DEFAULT_CRS, get_output_dir
+from src.config import FOCAL_WINDOW_SIZE
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()

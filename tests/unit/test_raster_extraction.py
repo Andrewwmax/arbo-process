@@ -1,13 +1,9 @@
-import os
 import numpy as np
-import pytest
 import geopandas as gpd
-import rasterio
 from rasterio.transform import from_origin
-from shapely.geometry import Polygon, Point
+from shapely.geometry import Polygon
 from src.preprocessing.candidate_mask import (
     extract_vacant_centroids_from_raster_data,
-    filter_vacant_centroids,
 )
 
 

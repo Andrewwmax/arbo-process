@@ -3,15 +3,12 @@ import pytest
 import numpy as np
 import rasterio
 from rasterio.transform import from_origin
-import geopandas as gpd
-from shapely.geometry import Point
 
 from src.analysis.priority_heatmap import (
     compute_inverted_ndvi,
     compute_focal_statistics,
     compute_priority_index,
     generate_priority_heatmap_raster,
-    export_priority_heatmap_vector,
 )
 
 

@@ -4,7 +4,6 @@ Testes unitários para generalização de índices espectrais e parâmetros de c
 
 from pathlib import Path
 import tempfile
-import pytest
 import numpy as np
 import rasterio
 from rasterio.transform import from_origin
@@ -14,13 +13,11 @@ from shapely.geometry import Polygon
 from src.config import (
     DEFAULT_SPECTRAL_INDEX,
     AVAILABLE_SPECTRAL_INDICES,
-    MAX_VEGETATION_INDEX_THRESHOLD,
 )
 from main import resolve_municipality_data_paths
 from src.preprocessing.candidate_mask import (
     process_ndvi_tif_file,
     export_masked_ndvi_tif,
-    get_registered_index,
 )
 
 

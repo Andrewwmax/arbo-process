@@ -17,7 +17,6 @@ from rasterio.transform import Affine
 from shapely.geometry import Polygon, Point
 
 from src.config import (
-    MAX_NDVI_THRESHOLD,
     MAX_INDEX_THRESHOLD,
     MIN_SIDEWALK_WIDTH,
     DEFAULT_CRS,

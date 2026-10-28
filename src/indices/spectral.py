@@ -13,7 +13,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Dict, Type
 import numpy as np
-from src.indices.base import register_index, VegetationIndex
+from src.indices.base import register_index
 
 
 class Indice(ABC):

@@ -1,4 +1,3 @@
-import pytest
 from shapely.geometry import Point, LineString
 from src.width_analysis.measurement import WidthMeasurement
 from src.width_analysis.filtering import filter_width_measurements

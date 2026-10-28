@@ -12,7 +12,6 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Optional, Union, Any, Dict
 import geopandas as gpd
-import numpy as np
 
 from src.config import (
     SIDEWALK_MIN_REAL_WIDTH,

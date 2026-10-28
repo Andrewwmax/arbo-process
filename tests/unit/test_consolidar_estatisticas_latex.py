@@ -3,10 +3,8 @@ Testes unitários para o módulo consolidar_estatisticas_latex.py.
 """
 
 import json
-from pathlib import Path
 import numpy as np
 import pandas as pd
-import pytest
 
 from src.export.consolidar_estatisticas_latex import (
     formatar_numero_br,
@@ -15,11 +13,6 @@ from src.export.consolidar_estatisticas_latex import (
     extrair_estatisticas_calcadas,
     exportar_csvs_consolidados,
     gerar_tabela_1_latex,
-    gerar_tabela_2_latex,
-    gerar_tabela_3_latex,
-    gerar_tabela_4_latex,
-    gerar_tabela_5_latex,
-    substituir_todas_tabelas,
     preencher_documento_latex,
     MUNICIPIOS_PADRAO,
 )

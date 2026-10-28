@@ -1,4 +1,3 @@
-import pytest
 import pandas as pd
 from src.species_selection.botanical_engine import filter_species_for_site
 

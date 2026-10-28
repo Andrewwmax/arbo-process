@@ -1,5 +1,3 @@
-import os
-import pytest
 from src.config import get_env, MAX_NDVI_THRESHOLD, DBSCAN_RADIUS_M, MIN_SIDEWALK_WIDTH
 
 

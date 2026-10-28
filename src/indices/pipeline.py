@@ -21,7 +21,6 @@ import pandas as pd
 import rasterio
 
 from src.indices.base import (
-    INDEX_REGISTRY,
     IndexResult,
     get_registered_index,
     list_registered_indices,
