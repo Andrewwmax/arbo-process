@@ -45,7 +45,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.15 (c833598) `d_tubulacao`/`d_bueiro` e "fiação presente" por raio calculados e passados ao motor (C3), sem alterar a metodologia
 - [x] 2.16 (ff0f994) Funil de descarte: log + `funil_<slug>.csv` (M10)
 - [x] 2.17 (b40f0a4) **C4** Corrigir contagem de colisões (`== 0`), adicionar `colisao_gas`/`colisao_bueiro` na Tabela 4 + teste de regressão
-- [ ] 2.18 Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
+- [x] 2.18 (f6f07c4) Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
 - [ ] 2.19 Tipagem completa (zero omissões ANN, remover `Any` genérico) em lotes por pacote (B6)
 - [ ] 2.20 Comentários de significado de cada constante nos trechos de uso (A3 / tópico 2)
 
