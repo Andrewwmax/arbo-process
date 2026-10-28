@@ -191,6 +191,8 @@ def extract_vacant_centroids_from_raster_data(
     """
     Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame de Centroides.
     """
+    # effective_max (MAX_INDEX_THRESHOLD = 0.30): limiar radiométrico superior que define superfícies sem vegetação
+    # (pixels vagos compostos por solo exposto, pavimento ou calçada impermeabilizada)
     effective_max = (
         max_index_threshold
         if max_index_threshold is not None
@@ -198,7 +200,7 @@ def extract_vacant_centroids_from_raster_data(
     )
     logger.debug(f"Extraindo centroides de matriz de forma {ndvi_array.shape} com max_index < {effective_max}")
     
-    # Condição: índice vago (< effective_max) e válido (>= -1.0)
+    # Condição física: índice vago (< effective_max) e válido radiométricamente (>= -1.0)
     valid_mask = (ndvi_array < effective_max) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
     rows, cols = np.where(valid_mask)
     
@@ -242,6 +244,7 @@ def extract_vacant_centroids_from_raster_data(
         joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
 
     num_total_candidates = len(joined_gdf)
+    # Filtro de acessibilidade (NBR 9050): descarta calçadas estreitas com largura < min_sidewalk_width (1.50m)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
     filtered_gdf.attrs["funil_pixels_vagos"] = len(points)
     filtered_gdf.attrs["funil_sobre_calcada"] = num_total_candidates

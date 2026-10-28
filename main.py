@@ -614,6 +614,11 @@ def run_pipeline(
     vagos_gdf["d_p"] = d_p_vals
     vagos_gdf["d_re"] = d_re_vals
 
+    # Cálculo contínuo da Métrica Espacial (ME_p: 0 a 100):
+    # Ponderação linear das três restrições urbanas normalizadas [0.0, 1.0]:
+    # - Largura da calçada (w1 = weight_sidewalk, padrão 0.40): favorece calçadas mais largas
+    # - Distância a postes (w2 = weight_post, padrão 0.30): favorece afastamento de luminárias
+    # - Distância à fiação (w3 = weight_powerline, padrão 0.30): favorece afastamento de condutores
     logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100) de forma vetorizada...")
     vagos_gdf["me_p"] = calculate_spatial_metric_optimized(
         l_c=vagos_gdf["largura_calcada_m"].to_numpy(),
@@ -720,7 +725,11 @@ def run_pipeline(
 
     evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
 
-    # Medição contínua de distâncias a tubulações e bueiros para subsidiar regras botânicas (C3)
+    # Medição contínua de distâncias a tubulações e bueiros para subsidiar regras botânicas (C3):
+    # - all_pipes: consolida água, esgoto e gás canalizado para verificar conflito radicular
+    # - fiacao_presente: d_re <= RAIO_PRESENCA_FIACAO_M (3.0m) impõe restrição de porte vertical (<= 5.0m)
+    # - tubulacao_proxima: d_tubulacao < DIST_MIN_TUBULACAO_RAIZ_M (2.0m) exige raízes pivotantes profundas
+    # - bueiro_proximo: d_bueiro < BUFFER_BUEIRO_M (1.5m) evita caducifólias para mitigar entupimento
     all_pipes = [g for g in [agua_gdf, esgoto_gdf, gas_gdf] if g is not None and not g.empty]
     tubulacao_geom_gdf = pd.concat(all_pipes, ignore_index=True) if all_pipes else None
     evaluated_gdf["d_tubulacao"] = compute_nearest_distance_optimized(evaluated_gdf, tubulacao_geom_gdf)

@@ -157,17 +157,20 @@ def classify_compliant_species_for_site(
     else:
         largura_calcada = float(largura_val)
 
-    # 1. Regra 1: Acessibilidade Mínima da Calçada
+    # 1. Regra 1: Acessibilidade Mínima da Calçada (NBR 9050: faixa livre de pedestres >= 1.50m)
+    # Calçadas abaixo de MIN_SIDEWALK_WIDTH são inaptas a qualquer plantio para assegurar trânsito livre.
     if largura_calcada < MIN_SIDEWALK_WIDTH:
         return pd.DataFrame(columns=df_species.columns)
 
     # Parâmetros de contexto físico do sítio
+    # d_re <= RAIO_PRESENCA_FIACAO_M (3.0m): raio de influência onde a rede aérea restringe o porte vertical
     d_re_val = _safe_distance(site_params.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
     fiacao = bool(
         site_params.get("fiacao_presente", False)
         or site_params.get("colisao_fiacao", 1) == 0
         or d_re_val <= RAIO_PRESENCA_FIACAO_M
     )
+    # d_tub < DIST_MIN_TUBULACAO_RAIZ_M (2.0m): proximidade a tubulações subterrâneas que restringe raízes agressivas
     d_tub_val = _safe_distance(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
     tubulacao = bool(
         site_params.get("tubulacao_proxima", False)
@@ -175,6 +178,7 @@ def classify_compliant_species_for_site(
         or site_params.get("colisao_gas", 1) == 0
         or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
     )
+    # d_bueiro < BUFFER_BUEIRO_M (1.5m / 5.0m macro): proximidade a dispositivos de drenagem pluvial
     d_bueiro_val = _safe_distance(site_params.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
     bueiro = bool(
         site_params.get("bueiro_proximo", False)
@@ -184,13 +188,13 @@ def classify_compliant_species_for_site(
     keep_indices = []
 
     for idx, row in df_species.iterrows():
-        # 2. Regra 2: Conflito com Fiação Aérea
+        # 2. Regra 2: Conflito com Fiação Aérea (NBR 15688 / Concessionárias: altura máxima 5.0m sob condutores)
         if fiacao:
             h_max = parse_tree_height_m(row.get("dimensoes_altura_maxima_comum_m"))
             if h_max is not None and h_max > MAX_TREE_HEIGHT_UNDER_WIRING:
                 continue
 
-        # 3. Regra 3: Redes Subterrâneas e Agressividade Radicular
+        # 3. Regra 3: Redes Subterrâneas e Agressividade Radicular (restringe a VALID_ROOT_TYPES: pivotantes/profundas)
         if tubulacao and "infraestrutura_tipo_de_raiz" in row:
             tipo_raiz = str(row.get("infraestrutura_tipo_de_raiz", "")).strip()
             if tipo_raiz and tipo_raiz not in VALID_ROOT_TYPES:

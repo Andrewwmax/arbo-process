@@ -82,13 +82,20 @@ def calculate_spatial_metric_value(
             collision_operator = 0
             break
             
+    # Regra de Acessibilidade (NBR 9050): Calçada < MIN_SIDEWALK_WIDTH (1.5m) é considerada inapta (ME_p = 0.0)
+    # Colisões físicas rígidas com infraestrutura (C_i == 0) forçam ME_p = 0.0
     if collision_operator == 0 or np.isnan(l_c) or l_c < MIN_SIDEWALK_WIDTH:
         return 0.0
         
+    # Normalização linear contínua [0.0, 1.0]:
+    # - Largura de calçada: 1.5m (mínimo normativo) a 2.5m (largura ideal com faixa de serviço)
+    # - Distância a postes: 1.5m (mínimo de segurança) a 5.0m (afastamento ideal de manutenção)
+    # - Distância à fiação aérea: 1.5m (limiar crítico) a 3.0m (afastamento para porte pleno)
     norm_lc = normalize_linear(l_c, LIMIAR_MIN_CALCADA, LIMIAR_IDEAL_CALCADA)
     norm_dp = normalize_linear(d_p, LIMIAR_MIN_POSTE, LIMIAR_IDEAL_POSTE)
     norm_dre = normalize_linear(d_re, LIMIAR_MIN_FIACAO, LIMIAR_IDEAL_FIACAO)
     
+    # Ponderação multicritério: w1 (largura: 0.40), w2 (poste: 0.30), w3 (fiação: 0.30)
     weighted_score = (
         w1 * norm_lc +
         w2 * norm_dp +
