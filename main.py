@@ -336,7 +336,6 @@ def run_pipeline(
         + f"\n================================================================================\n"
     )
     (run_output_dir / "parametros_execucao.txt").write_text(params_txt_content, encoding="utf-8")
-    (run_output_dir / "run_parameters.txt").write_text(params_txt_content, encoding="utf-8")
     logger.info(f"Parâmetros da execução e comando CLI salvos em: {run_output_dir / 'parametros_execucao.txt'}")
 
     logger.info(f"Diretório base de dados: {DATA_DIR}")
@@ -758,11 +757,10 @@ def run_pipeline(
         logger.runtime("\n" + stats_table_text)
 
         # Anexar ao arquivo de parâmetros de execução
-        for p_name in ("parametros_execucao.txt", "run_parameters.txt"):
-            p_file = run_output_dir / p_name
-            if p_file.exists():
-                with open(p_file, "a", encoding="utf-8") as f:
-                    f.write("\n\n" + stats_table_text + "\n")
+        p_file = run_output_dir / "parametros_execucao.txt"
+        if p_file.exists():
+            with open(p_file, "a", encoding="utf-8") as f:
+                f.write("\n\n" + stats_table_text + "\n")
     except Exception as e:
         logger.warning(f"Falha ao consolidar estatísticas de calçadas: {e}")
 
