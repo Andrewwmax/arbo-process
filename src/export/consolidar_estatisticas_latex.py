@@ -967,20 +967,6 @@ def gerar_tabela_5_latex(df_met: pd.DataFrame, df_pivot: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def preencher_documento_latex(
-    template_tex_content: str,
-    df_calc: pd.DataFrame,
-    df_rad: pd.DataFrame,
-    df_met: pd.DataFrame,
-    df_pivot: pd.DataFrame,
-) -> str:
-    """
-    Substitui as tabelas e os números correspondentes nos parágrafos do texto LaTeX,
-    mantendo rigorosamente toda a estrutura e redação textual original.
-    """
-    tex = template_tex_content
-
-
 def safe_replace(tex: str, pattern: str, replacement: str, flags: int = 0) -> str:
     """Substitui padrão por replacement de forma segura usando lambda para evitar interpretação de escapes."""
     return re.sub(pattern, lambda _: replacement, tex, flags=flags)
