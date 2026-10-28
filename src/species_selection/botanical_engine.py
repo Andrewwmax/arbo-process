@@ -6,6 +6,7 @@ e a tabela de espécies nativas do município correspondente, aplicando as 5 reg
 e ranqueando a Espécie Ideal.
 """
 
+import warnings
 import re
 from typing import Dict, Any, Optional, Tuple
 from pathlib import Path
@@ -225,7 +226,14 @@ def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any
     """
     Aplica as regras de associação lógica para selecionar espécies aptas a um local específico.
     Mantido para total retrocompatibilidade, delegando ao classificador multicritério.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "filter_species_for_site está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     return classify_compliant_species_for_site(df_species, site_params)
 
 

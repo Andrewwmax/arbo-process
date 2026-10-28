@@ -19,6 +19,7 @@ Arquitetura:
 """
 
 from __future__ import annotations
+import warnings
 
 from enum import Enum
 from pathlib import Path
@@ -301,7 +302,16 @@ class EnvironmentalMapScale:
         return self.add_data(data=data, name=name, column=column, nodata=nodata)
 
     def calculate_scale(self) -> Tuple[float, float]:
-        """Calcula os limites e constrói a escala. Retorna (global_min, global_max)."""
+        """
+        Calcula os limites e constrói a escala. Retorna (global_min, global_max).
+
+        DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+        """
+        warnings.warn(
+            "calculate_scale está DEPRECIADO e será removido em versão futura.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.build()
         if self.global_min is None or self.global_max is None:
             return (0.0, 1.0)
@@ -828,7 +838,16 @@ class MapCollection:
         return self.scale.build()
 
     def get_map(self, name: str) -> Optional[EnvironmentalMap]:
-        """Recupera um mapa pelo nome."""
+        """
+        Recupera um mapa pelo nome.
+
+        DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+        """
+        warnings.warn(
+            "get_map está DEPRECIADO e será removido em versão futura.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return self.maps.get(name)
 
     def plot_grid(

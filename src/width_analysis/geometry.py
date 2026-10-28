@@ -2,6 +2,7 @@
 Módulo geometry.py: Responsável por carregamento e higienização geométrica.
 """
 
+import warnings
 from typing import Union, List, Optional
 from pathlib import Path
 import geopandas as gpd
@@ -33,7 +34,14 @@ def _read_vector_safely(file_path: str) -> gpd.GeoDataFrame:
 def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     """
     Carrega um arquivo geoespacial (Shapefile, GeoPackage, GeoJSON) e retorna a geometria consolidada do polígono.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "load_polygon está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     logger.info(f"[width_analysis] Carregando vetor: {file_path}")
     if not Path(file_path).exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {file_path}")

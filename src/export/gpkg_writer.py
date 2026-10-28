@@ -5,6 +5,7 @@ Salva os resultados cartográficos consolidados em GeoPackage mantendo o referen
 e grava tabelas alfanuméricas em CSV para auditabilidade e relatórios.
 """
 
+import warnings
 from typing import Dict
 from pathlib import Path
 import geopandas as gpd
@@ -23,7 +24,14 @@ def export_final_artifacts(
     """
     Exporta a camada vetorial final de pontos de cova georreferenciados em GeoPackage (.gpkg)
     e a tabela alfanumérica em CSV.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "export_final_artifacts está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     dir_path = Path(output_dir)
     dir_path.mkdir(parents=True, exist_ok=True)
     

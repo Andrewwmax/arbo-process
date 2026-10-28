@@ -5,6 +5,7 @@ Centraliza todas as variáveis do sistema lendo preferencialmente de variáveis 
 com fallbacks documentalmente tipados.
 """
 
+import warnings
 import os
 from pathlib import Path
 from typing import TypeVar, Type, List, Dict, Optional
@@ -291,7 +292,16 @@ def set_run_output_context(run_output_dir: Optional[Path]) -> None:
 
 
 def get_current_run_output_dir() -> Optional[Path]:
-    """Retorna o diretório de execução atual ativo, se configurado."""
+    """
+    Retorna o diretório de execução atual ativo, se configurado.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+    """
+    warnings.warn(
+        "get_current_run_output_dir está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     return _CURRENT_RUN_OUTPUT_DIR
 
 

@@ -6,6 +6,7 @@ filtrando pixels vagos (NDVI < 0.3 e L_c >= 1.5m), descartando vegetação conso
 e gerando os centroides geográficos de cova.
 """
 
+import warnings
 import os
 from pathlib import Path
 from typing import Optional, Union
@@ -111,7 +112,14 @@ def preprocess_and_normalize_spectral_raster(
 def extract_sidewalk_width(geometry: Polygon) -> float:
     """
     Calcula uma estimativa da largura do segmento de calçada a partir da geometria (Polygon).
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "extract_sidewalk_width está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if not isinstance(geometry, Polygon):
         geometry = geometry.convex_hull
     
@@ -409,7 +417,14 @@ def filter_vacant_centroids(
 ) -> gpd.GeoDataFrame:
     """
     Filtra centroides de cova candidatos atendendo aos critérios de índice de vegetação e largura de calçada.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "filter_vacant_centroids está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     effective_max = (
         max_index_threshold
         if max_index_threshold is not None
