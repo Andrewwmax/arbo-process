@@ -375,20 +375,10 @@ def process_ndvi_tif_file(
 
         if sidewalk_gdf is not None and not sidewalk_gdf.empty:
             sidewalk_proj = ensure_metric_crs(sanitize_geometries(sidewalk_gdf), raster_crs)
-            geoms = list(sidewalk_proj.geometry)
-            
-            try:
-                masked_data, masked_transform = rasterio_mask(dataset, geoms, crop=True, nodata=np.nan)
-                if is_multispectral:
-                    red = masked_data[red_band - 1]
-                    nir = masked_data[nir_band - 1]
-                    calc_idx = get_registered_index(idx_name)
-                    veg_array = calc_idx.compute(nir=nir, red=red)
-                else:
-                    veg_array = masked_data[0]
-                transform = masked_transform
-            except Exception as e:
-                logger.warning(f"Falha no recorte mascarado do raster ({e}). Processando matriz completa.")
+            geoms = [geom for geom in sidewalk_proj.geometry if geom is not None and not geom.is_empty]
+
+            if not geoms:
+                logger.warning("Nenhuma geometria válida de calçada encontrada após sanitização. Processando matriz completa.")
                 if is_multispectral:
                     red = dataset.read(red_band)
                     nir = dataset.read(nir_band)
@@ -397,6 +387,39 @@ def process_ndvi_tif_file(
                 else:
                     veg_array = dataset.read(1)
                 transform = dataset.transform
+            else:
+                try:
+                    effective_nodata = dataset.nodata
+                    if effective_nodata is None or (isinstance(effective_nodata, float) and np.isnan(effective_nodata)):
+                        if np.issubdtype(dataset.dtypes[0], np.floating):
+                            effective_nodata = np.nan
+                        else:
+                            effective_nodata = 0
+
+                    masked_data, masked_transform = rasterio_mask(
+                        dataset, geoms, crop=True, nodata=effective_nodata
+                    )
+                    if is_multispectral:
+                        red = masked_data[red_band - 1]
+                        nir = masked_data[nir_band - 1]
+                        calc_idx = get_registered_index(idx_name)
+                        veg_array = calc_idx.compute(nir=nir, red=red)
+                    else:
+                        veg_array = masked_data[0]
+                    transform = masked_transform
+                except Exception as e:
+                    logger.warning(
+                        f"Falha no recorte mascarado do raster via calçadas ({type(e).__name__}: {e}). "
+                        f"Ativando fallback de processamento sobre a matriz completa com subsequente interseção espacial."
+                    )
+                    if is_multispectral:
+                        red = dataset.read(red_band)
+                        nir = dataset.read(nir_band)
+                        calc_idx = get_registered_index(idx_name)
+                        veg_array = calc_idx.compute(nir=nir, red=red)
+                    else:
+                        veg_array = dataset.read(1)
+                    transform = dataset.transform
         else:
             if is_multispectral:
                 red = dataset.read(red_band)
@@ -587,6 +610,8 @@ def crop_raster_by_polygon(
         shutil.copy2(raster_path, output_path)
         return output_path
 
+    gdf = sanitize_geometries(gdf)
+
     with rasterio.open(raster_path) as src:
         # Reprojeta para o CRS do raster se necessário
         if gdf.crs is not None and src.crs is not None and gdf.crs != src.crs:
@@ -594,7 +619,7 @@ def crop_raster_by_polygon(
 
         shapes = [geom for geom in gdf.geometry if geom is not None and not geom.is_empty]
         if not shapes:
-            logger.warning(f"[crop_raster_by_polygon] Nenhuma geometria válida em {polygon_path}.")
+            logger.warning(f"[crop_raster_by_polygon] Nenhuma geometria válida em {polygon_path}. Copiando sem recorte.")
             import shutil
             output_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(raster_path, output_path)
@@ -607,13 +632,23 @@ def crop_raster_by_polygon(
             else:
                 effective_nodata = 0
 
-        out_image, out_transform = rasterio_mask(
-            src,
-            shapes,
-            crop=crop,
-            nodata=effective_nodata,
-            all_touched=all_touched,
-        )
+        try:
+            out_image, out_transform = rasterio_mask(
+                src,
+                shapes,
+                crop=crop,
+                nodata=effective_nodata,
+                all_touched=all_touched,
+            )
+        except Exception as e:
+            logger.warning(
+                f"[crop_raster_by_polygon] Falha no mascaramento do raster ({type(e).__name__}: {e}). "
+                f"Copiando raster original sem recorte como fallback."
+            )
+            import shutil
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(raster_path, output_path)
+            return output_path
 
         out_profile = src.profile.copy()
         out_profile.update({

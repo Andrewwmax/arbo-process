@@ -72,3 +72,41 @@ def test_crop_raster_by_polygon_and_statistics():
         assert np.isclose(stats["msavi_ndvi_medio"], 0.80)
         assert stats["dossel_denso_pct"] == 100.0
         assert stats["superficies_sem_vegetacao_pct"] == 0.0
+
+
+def test_crop_raster_fallback_on_disjoint_polygon(tmp_path):
+    raw_tif = tmp_path / "raster.tif"
+    polygon_gpkg = tmp_path / "poligono_fora.gpkg"
+    out_tif = tmp_path / "recortado.tif"
+
+    data = np.full((10, 10), 0.5, dtype=np.float32)
+    transform = from_origin(0.0, 10.0, 1.0, 1.0)
+    profile = {
+        "driver": "GTiff",
+        "height": 10,
+        "width": 10,
+        "count": 1,
+        "dtype": "float32",
+        "crs": "EPSG:31984",
+        "transform": transform,
+    }
+    with rasterio.open(raw_tif, "w", **profile) as dst:
+        dst.write(data, 1)
+
+    # Polígono totalmente fora do raster
+    disjoint_poly = box(500.0, 500.0, 600.0, 600.0)
+    gdf = gpd.GeoDataFrame({"id": [1], "geometry": [disjoint_poly]}, crs="EPSG:31984")
+    gdf.to_file(polygon_gpkg, driver="GPKG")
+
+    clipped = crop_raster_by_polygon(
+        raster_path=raw_tif,
+        polygon_path=polygon_gpkg,
+        output_path=out_tif,
+        crop=True,
+    )
+    # Como as geometrias não sobrepõem, faz fallback copiando o raster original
+    assert clipped.exists()
+    with rasterio.open(clipped) as res:
+        assert res.width == 10
+        assert res.height == 10
+
