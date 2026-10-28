@@ -56,7 +56,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 3.04 (7eb27e4) `RunContext` explícito + `try/finally` no reset; `log_file` via config (M6)
 - [x] 3.05 (1fa4ed4) Leitura única das camadas: `load_infrastructure(paths) -> InfraLayers` (M4, M5)
 - [x] 3.06 (661bbba) Registro declarativo `InfraLayerSpec` (A8)
-- [ ] 3.07 Orquestrador: `build_run_context`, `run_stage_*`, `PipelineResult`; `sys.exit` → exceções (A4)
+- [x] 3.07 (60b116f) Orquestrador: `build_run_context`, `run_stage_*`, `PipelineResult`; `sys.exit` → exceções (A4)
 - [ ] 3.08 `--from-stage` / `--resume-run` opcionais; fluxo normal segue ponta a ponta; `overwrite` na CLI (A5)
 - [ ] 3.09 Teste ponta a ponta com mini-bairro sintético + comparação original × `_optimized` (M9)
 - [ ] 3.10 `pytest.skip` quando faltar dado real nos testes de integração (M13)
