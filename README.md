@@ -15,6 +15,22 @@ Acesse os guias detalhados da documentação técnica e de usuário na pasta **[
 
 ---
 
+## 🔗 Projetos Relacionados e Insumos do Ecossistema
+
+O desenvolvimento do **arbo-process** compõe um ecossistema integrado para arborização urbana, consumindo e complementando dados de outros projetos que estruturam as bases taxonômicas e biológicas:
+
+* **`extrair-info-especies-arboreas`**:
+  * 🐙 **Repositório Git:** [github.com/Andrewwmax/extrair-info-especies-arboreas](https://github.com/Andrewwmax/extrair-info-especies-arboreas.git)
+  * 📦 **Assets e Dados Gerados:** [Google Drive Folder](https://drive.google.com/drive/folders/1Hv-LE6Nx3OiGdXFiP9NKCNjLZ-5SO7tQ?usp=sharing)
+  * 📝 *Pipeline de extração e estruturação detalhada de atributos botânicos via LLM e modelos Pydantic a partir dos 5 volumes de "Espécies Arbóreas Brasileiras".*
+
+* **`extrair-especies-arboreas`**:
+  * 🐙 **Repositório Git:** [github.com/Andrewwmax/extrair-especies-arboreas](https://github.com/Andrewwmax/extrair-especies-arboreas.git)
+  * 📦 **Assets e Dados Gerados:** [Google Drive Folder](https://drive.google.com/drive/folders/1U6UMFkXV6XFq6WE5ZU5pYQZo-w0qZJ9q?usp=sharing)
+  * 📝 *Módulo complementar de extração, processamento e catalogação do acervo de espécies arbóreas.*
+
+---
+
 ## 📐 Estrutura do Projeto
 
 ```text
