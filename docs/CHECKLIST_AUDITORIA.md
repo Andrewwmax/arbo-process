@@ -54,7 +54,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 3.02 (dc517ae) `src/io/artifact_store.py` com `OUTPUT_SUBDIR_*`; `save_*` passam a usá-lo (A6)
 - [x] 3.03 (67a3dcd) `map_exporter` resolve caminhos pelo store; remover `glob` e fallbacks legados (M8)
 - [x] 3.04 (7eb27e4) `RunContext` explícito + `try/finally` no reset; `log_file` via config (M6)
-- [ ] 3.05 Leitura única das camadas: `load_infrastructure(paths) -> InfraLayers` (M4, M5)
+- [x] 3.05 (1fa4ed4) Leitura única das camadas: `load_infrastructure(paths) -> InfraLayers` (M4, M5)
 - [ ] 3.06 Registro declarativo `InfraLayerSpec` (A8)
 - [ ] 3.07 Orquestrador: `build_run_context`, `run_stage_*`, `PipelineResult`; `sys.exit` → exceções (A4)
 - [ ] 3.08 `--from-stage` / `--resume-run` opcionais; fluxo normal segue ponta a ponta; `overwrite` na CLI (A5)
