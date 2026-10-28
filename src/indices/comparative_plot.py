@@ -123,7 +123,7 @@ def render_comparative_figure(
 
         plot_matrix = apply_ghost_pixels(res.normalized_array)
 
-        im = ax.imshow(
+        ax.imshow(
             plot_matrix,
             cmap=cmap,
             norm=norm,

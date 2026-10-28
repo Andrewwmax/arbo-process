@@ -117,8 +117,6 @@ from src.width_analysis.main import analyze_polygon_width
 
 logger = get_app_logger()
 
-MUNICIPALITY_SLUGS = AVAILABLE_LOCATIONS
-
 
 def resolve_municipality_data_paths(
     base_dir: Optional[Path] = None,

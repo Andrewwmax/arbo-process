@@ -12,7 +12,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 
 ## Fase 1 — Quick wins (limpeza)
 - [x] 1.01 (68af9c8) Remover `gdal==3.4.1` e unificar o grupo `dev` no `pyproject.toml` (tópico 1)
-- [ ] 1.02 Remover imports inúteis (`ruff --fix`, F401) em todo o projeto (tópico 1)
+- [x] 1.02 (fff4b8f) Remover imports inúteis (`ruff --fix`, F401) em todo o projeto (tópico 1)
 - [ ] 1.03 Remover código comentado (`the_logger.py`, `process_raw_bands_to_indice.py`, `carto_elements.py`) (tópico 1)
 - [ ] 1.04 Remover a definição vazia duplicada de `preencher_documento_latex` (l.971) (tópico 1)
 - [ ] 1.05 Remover `MUNICIPALITY_SLUGS`, `SIMPLIFY_TOLERANCE` não usado, variáveis mortas (`bairro_bounds_utm`, `im`) (tópico 1)
