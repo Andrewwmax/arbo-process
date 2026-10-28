@@ -43,7 +43,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.13 (ed0533f) Recorte raster: falha explícita ou fallback com warning e causa (A2)
 - [x] 2.14 (8d219a7) Semente fixa para amostragem em `map_scale.py` (B11)
 - [x] 2.15 (c833598) `d_tubulacao`/`d_bueiro` e "fiação presente" por raio calculados e passados ao motor (C3), sem alterar a metodologia
-- [ ] 2.16 Funil de descarte: log + `funil_<slug>.csv` (M10)
+- [x] 2.16 (ff0f994) Funil de descarte: log + `funil_<slug>.csv` (M10)
 - [ ] 2.17 **C4** Corrigir contagem de colisões (`== 0`), adicionar `colisao_gas`/`colisao_bueiro` na Tabela 4 + teste de regressão
 - [ ] 2.18 Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
 - [ ] 2.19 Tipagem completa (zero omissões ANN, remover `Any` genérico) em lotes por pacote (B6)
