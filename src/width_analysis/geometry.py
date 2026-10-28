@@ -50,7 +50,7 @@ def load_polygon(file_path: str) -> Union[Polygon, MultiPolygon]:
     if gdf.empty:
         raise ValueError("O arquivo vetorial carregado está vazio.")
 
-    combined_geom = gdf.union_all() if hasattr(gdf, "union_all") else gdf.unary_union
+    combined_geom = gdf.union_all()
     return clean_geometry(combined_geom)
 
 
