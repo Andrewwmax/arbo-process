@@ -10,6 +10,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 from scipy.spatial import cKDTree
+from shapely import STRtree
 from src.config import (
     WEIGHT_SIDEWALK_WIDTH,
     WEIGHT_POST_DISTANCE,
@@ -123,6 +124,43 @@ def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDa
     tree = cKDTree(target_pts)
     distances, _ = tree.query(pts_coords)
     return distances
+
+
+def compute_nearest_distance_optimized(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame) -> np.ndarray:
+    """
+    Calcula a distância euclidiana exata ponto-geometria (STRtree) em metros.
+    
+    Diferente de compute_nearest_distance (que calcula apenas a distância aos vértices
+    discretos via cKDTree), esta versão calcula a distância contínua ao segmento de linha,
+    polígono ou ponto mais próximo da geometria alvo, mitigando superestimação
+    de distâncias em vãos de fiação e linhas com poucos vértices (C1).
+    """
+    if points_gdf is None or points_gdf.empty:
+        return np.array([])
+    if target_gdf is None or target_gdf.empty:
+        return np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE, dtype=float)
+        
+    if points_gdf.crs is not None and not points_gdf.crs.is_projected:
+        raise ValueError(f"compute_nearest_distance_optimized exige CRS métrico projetado nos pontos: '{points_gdf.crs}'")
+    if target_gdf.crs is not None:
+        if not target_gdf.crs.is_projected:
+            raise ValueError(f"compute_nearest_distance_optimized exige CRS métrico projetado no alvo: '{target_gdf.crs}'")
+        if points_gdf.crs is not None and target_gdf.crs != points_gdf.crs:
+            target_gdf = target_gdf.to_crs(points_gdf.crs)
+
+    valid_targets = [geom for geom in target_gdf.geometry if geom is not None and not geom.is_empty]
+    if not valid_targets:
+        return np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE, dtype=float)
+
+    tree = STRtree(valid_targets)
+    point_geoms = points_gdf.geometry.values
+    indices, distances = tree.query_nearest(point_geoms, return_distance=True, all_matches=False)
+    
+    out_distances = np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE, dtype=float)
+    if len(indices) > 0 and len(indices[0]) > 0:
+        out_distances[indices[0]] = distances
+        
+    return out_distances
 
 
 def save_spatial_metric_artifact(

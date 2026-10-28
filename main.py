@@ -95,6 +95,7 @@ from src.analysis.sidewalk_statistics import (
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
     compute_nearest_distance,
+    compute_nearest_distance_optimized,
     save_spatial_metric_artifact,
 )
 from src.decision_matrix.buffers_exclusion import (
@@ -558,9 +559,9 @@ def run_pipeline(
         
     fiacao_gdf = pd.concat(tensao_gdfs, ignore_index=True) if tensao_gdfs else None
 
-    # Medição contínua de D_p e D_re
-    d_p_vals = compute_nearest_distance(vagos_gdf, postes_gdf)
-    d_re_vals = compute_nearest_distance(vagos_gdf, fiacao_gdf)
+    # Medição contínua exata de D_p e D_re ponto-geometria (C1)
+    d_p_vals = compute_nearest_distance_optimized(vagos_gdf, postes_gdf)
+    d_re_vals = compute_nearest_distance_optimized(vagos_gdf, fiacao_gdf)
 
     vagos_gdf["d_p"] = d_p_vals
     vagos_gdf["d_re"] = d_re_vals
