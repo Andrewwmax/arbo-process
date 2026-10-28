@@ -1,0 +1,67 @@
+# Checklist Geral — Implementação da Auditoria arbo-process (v1.0 → v2.0)
+
+Regras: 1 commit por item (Conventional Commits, `Refs: <ID>`), suíte de testes verde antes de cada commit, marcar `[x]` ao concluir (com hash do commit). Detalhes e decisões: [HANDOFF_AUDITORIA.md](HANDOFF_AUDITORIA.md).
+
+Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Baseline: 137 testes passando, cobertura 74%.
+
+## Fase 0 — Preparação
+- [x] P0.1 Mudanças pendentes commitadas (arbo-process da4aa86; monografia fbe21cb)
+- [x] P0.2 Tag `v1.0` criada nos dois repositórios (local; push pendente)
+- [x] P0.3 Branch `refactor/auditoria-v2` criada
+- [x] P0.4 Checklist e handoff commitados
+
+## Fase 1 — Quick wins (limpeza)
+- [ ] 1.01 Remover `gdal==3.4.1` e unificar o grupo `dev` no `pyproject.toml` (tópico 1)
+- [ ] 1.02 Remover imports inúteis (`ruff --fix`, F401) em todo o projeto (tópico 1)
+- [ ] 1.03 Remover código comentado (`the_logger.py`, `process_raw_bands_to_indice.py`, `carto_elements.py`) (tópico 1)
+- [ ] 1.04 Remover a definição vazia duplicada de `preencher_documento_latex` (l.971) (tópico 1)
+- [ ] 1.05 Remover `MUNICIPALITY_SLUGS`, `SIMPLIFY_TOLERANCE` não usado, variáveis mortas (`bairro_bounds_utm`, `im`) (tópico 1)
+- [ ] 1.06 Marcar como DEPRECIADO (`warnings.warn` + docstring) as funções só usadas em testes (tópico 1)
+- [ ] 1.07 Remover fallback `unary_union` obsoleto em `width_analysis/geometry.py` (tópico 1)
+- [ ] 1.08 Padronizar imports em `src.` e remover fallback `try/except ImportError` em `main.py` (B9)
+- [ ] 1.09 Mover `import cKDTree` para o topo de `candidate_mask.py` (B1)
+- [ ] 1.10 `Optional[str]` em `output_dir` de `spatial_metric.py` (B7)
+- [ ] 1.11 `except Exception: pass` → `OSError` + log em `buffers_exclusion.py` (B8)
+- [ ] 1.12 Manter só `parametros_execucao.txt`; remover `run_parameters.txt` (B14)
+- [ ] 1.13 Remover alias CLI com erro `--max-index-treshold` (B16)
+- [ ] 1.14 Substituir `print()` por `logger` em `consolidar_estatisticas_latex.py` e `extrair_estatisticas_execucoes.py` (B13)
+- [ ] 1.15 Atualizar documentação (AGENTS.md: 86→137 testes; ARCHITECTURE.md) (B15)
+
+## Fase 2 — Constantes, CRS, correções científicas e performance
+- [ ] 2.01 Unificar as 3 constantes de 1,5 m de calçada (`MIN_SIDEWALK_WIDTH` como oficial) sem mudar valores (B5)
+- [ ] 2.02 `calculate_spatial_metric_value` retorna 0 se `l_c < MIN_SIDEWALK_WIDTH` + teste (B5)
+- [ ] 2.03 Constantes novas no `config.py`/`.env`/`.env.example` com comentário de uso: `MAX_SEARCH_DISTANCE_M`, `NDVI_DENSE_CANOPY_THRESHOLD`, `DIST_MIN_TUBULACAO_RAIZ_M`, `MIN_POLYGON_AREA_M2`, `MIN_HOLE_AREA_M2`, sentinelas, percentis, semente (B2, B3, backlog tópico 2)
+- [ ] 2.04 Trocar literais por constantes já existentes (9 casos: `EXTRA_*`, `LIMIAR_MIN_FIACAO`, `BUFFER_BUEIRO_M`, bandas) e verificar que `main.py` repassa `EXTRA_*` a `width_analysis`
+- [ ] 2.05 `ARBO_LOG_LEVEL` para o `config.py`, padrão `INFO` (M11, B17)
+- [ ] 2.06 Teste automático de deriva `config.py` × `.env.example`; completar chaves ausentes (M11)
+- [ ] 2.07 Integrar `schema_validator`: guarda de CRS métrico + `sanitize_geometries` + `validate_required_columns` (C2, A2)
+- [ ] 2.08 Distância real ponto-geometria: `compute_nearest_distance_optimized` (STRtree), antiga mantida, nova chamada (C1)
+- [ ] 2.09 ME_p vetorizada: `calculate_spatial_metric_optimized` + `normalize_linear` vetorizado, escalar mantida (M2)
+- [ ] 2.10 Extração de centroides vetorizada: `extract_vacant_centroids_optimized`, antiga mantida (M1)
+- [ ] 2.11 Sentinelas `9999.0`/`99.0` → `np.inf`/`NaN` com tratamento explícito e log de descartes por largura (M3)
+- [ ] 2.12 Tratamento de erros de leitura de camadas: exceções específicas, log, registro das camadas usadas (A1)
+- [ ] 2.13 Recorte raster: falha explícita ou fallback com warning e causa (A2)
+- [ ] 2.14 Semente fixa para amostragem em `map_scale.py` (B11)
+- [ ] 2.15 `d_tubulacao`/`d_bueiro` e "fiação presente" por raio calculados e passados ao motor (C3), sem alterar a metodologia
+- [ ] 2.16 Funil de descarte: log + `funil_<slug>.csv` (M10)
+- [ ] 2.17 **C4** Corrigir contagem de colisões (`== 0`), adicionar `colisao_gas`/`colisao_bueiro` na Tabela 4 + teste de regressão
+- [ ] 2.18 Consolidação: falhas de leitura → warning + `[PENDENTE]` na tabela (A7)
+- [ ] 2.19 Tipagem completa (zero omissões ANN, remover `Any` genérico) em lotes por pacote (B6)
+- [ ] 2.20 Comentários de significado de cada constante nos trechos de uso (A3 / tópico 2)
+
+## Fase 3 — Arquitetura
+- [ ] 3.01 `columns.py` (nomes de colunas) + validação de entrada por estágio (M7)
+- [ ] 3.02 `src/io/artifact_store.py` com `OUTPUT_SUBDIR_*`; `save_*` passam a usá-lo (A6)
+- [ ] 3.03 `map_exporter` resolve caminhos pelo store; remover `glob` e fallbacks legados (M8)
+- [ ] 3.04 `RunContext` explícito + `try/finally` no reset; `log_file` via config (M6)
+- [ ] 3.05 Leitura única das camadas: `load_infrastructure(paths) -> InfraLayers` (M4, M5)
+- [ ] 3.06 Registro declarativo `InfraLayerSpec` (A8)
+- [ ] 3.07 Orquestrador: `build_run_context`, `run_stage_*`, `PipelineResult`; `sys.exit` → exceções (A4)
+- [ ] 3.08 `--from-stage` / `--resume-run` opcionais; fluxo normal segue ponta a ponta; `overwrite` na CLI (A5)
+- [ ] 3.09 Teste ponta a ponta com mini-bairro sintético + comparação original × `_optimized` (M9)
+- [ ] 3.10 `pytest.skip` quando faltar dado real nos testes de integração (M13)
+
+## Fase 4 — Entrega
+- [ ] 4.01 Suíte completa verde + cobertura medida (meta: ≥ 74%, sem queda)
+- [ ] 4.02 Regenerar tabelas LaTeX (após C4) e aplicar no repositório `raw-monograph-arbo-process`, com tag específica da correção
+- [ ] 4.03 Merge da branch e tag `v2.0` ("delivery") nos dois repositórios
