@@ -281,6 +281,20 @@ SCORE_BONUS_GROWTH: int = get_env("ARBO_SCORE_BONUS_GROWTH", 1, int)
 # ------------------------------------------------------------------------------
 EXPORT_MAP_IMAGES: bool = get_env("ARBO_EXPORT_MAP_IMAGES", True, bool)
 
+# ------------------------------------------------------------------------------
+# 16. PARÂMETROS ESPACIAIS, SENTINELAS E REPRODUTIBILIDADE
+# ------------------------------------------------------------------------------
+MAX_SEARCH_DISTANCE_M: float = get_env("ARBO_MAX_SEARCH_DISTANCE_M", 5.0, float)  # Raio máximo (m) de busca por vizinho mais próximo para associar largura L_c aos centroides
+NDVI_DENSE_CANOPY_THRESHOLD: float = get_env("ARBO_NDVI_DENSE_CANOPY_THRESHOLD", 0.50, float)  # Limiar de vegetação para dossel arbóreo denso consolidado
+DIST_MIN_TUBULACAO_RAIZ_M: float = get_env("ARBO_DIST_MIN_TUBULACAO_RAIZ_M", 2.0, float)  # Distância mínima regulamentar (m) de tubulações subterrâneas para seleção de raiz
+MIN_POLYGON_AREA_M2: float = get_env("ARBO_MIN_POLYGON_AREA_M2", 0.1, float)  # Área mínima (m²) para conservação de polígonos de calçada após limpeza
+MIN_HOLE_AREA_M2: float = get_env("ARBO_MIN_HOLE_AREA_M2", 0.5, float)  # Área mínima (m²) para retenção de furos/ilhas internas de calçada
+SENTINEL_NO_LAYER_DISTANCE: float = get_env("ARBO_SENTINEL_NO_LAYER_DISTANCE", 9999.0, float)  # Distância sentinela (m) quando camada de infraestrutura não está presente
+SENTINEL_BOTANICAL_DISTANCE: float = get_env("ARBO_SENTINEL_BOTANICAL_DISTANCE", 99.0, float)  # Distância sentinela (m) sem restrição no motor botânico
+PERCENTILE_MIN_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MIN_NORMALIZATION", 1.0, float)  # Percentil inferior para normalização empírica de índices
+PERCENTILE_MAX_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MAX_NORMALIZATION", 99.0, float)  # Percentil superior para normalização empírica de índices
+RANDOM_SEED: int = get_env("ARBO_RANDOM_SEED", 42, int)  # Semente fixa para reprodutibilidade estrita
+
 
 _CURRENT_RUN_OUTPUT_DIR: Optional[Path] = None
 
