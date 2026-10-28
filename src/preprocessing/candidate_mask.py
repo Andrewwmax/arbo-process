@@ -34,6 +34,7 @@ from src.logs.the_logger import get_app_logger
 from src.indices.base import get_registered_index, IndexResult
 from src.indices.normalization import NormalizationMethod, normalize_index_array
 from src.indices.exporter import export_index_geotiff
+from src.validation.schema_validator import ensure_metric_crs, sanitize_geometries
 
 logger = get_app_logger()
 
@@ -278,8 +279,8 @@ def process_ndvi_tif_file(
         is_multispectral = dataset.count >= max(red_band, nir_band)
 
         if sidewalk_gdf is not None and not sidewalk_gdf.empty:
-            sidewalk_proj = sidewalk_gdf.to_crs(raster_crs)
-            geoms = [geom for geom in sidewalk_proj.geometry if geom.is_valid]
+            sidewalk_proj = ensure_metric_crs(sanitize_geometries(sidewalk_gdf), raster_crs)
+            geoms = list(sidewalk_proj.geometry)
             
             try:
                 masked_data, masked_transform = rasterio_mask(dataset, geoms, crop=True, nodata=np.nan)

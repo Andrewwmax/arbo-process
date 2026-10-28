@@ -13,7 +13,7 @@ import geopandas as gpd
 import pyproj
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
-from src.config import DATA_DIR, SUBDIR_CONTEXTO_REGIONAL
+from src.config import DATA_DIR, SUBDIR_CONTEXTO_REGIONAL, DEFAULT_CRS
 from src.visualization.map_styles import (
     MAP_RENDER_CONFIG,
     INSET_MAP_CONFIG,
@@ -200,10 +200,10 @@ def adicionar_minimapa_contexto(
         es_gdf = gpd.read_file(es_path)
         mun_gdf = gpd.read_file(municipio_path)
 
-        if es_gdf.crs is None or es_gdf.crs.to_string() != "EPSG:31984":
-            es_gdf = es_gdf.to_crs("EPSG:31984")
-        if mun_gdf.crs is None or mun_gdf.crs.to_string() != "EPSG:31984":
-            mun_gdf = mun_gdf.to_crs("EPSG:31984")
+        if es_gdf.crs is None or es_gdf.crs.to_string() != DEFAULT_CRS:
+            es_gdf = es_gdf.to_crs(DEFAULT_CRS)
+        if mun_gdf.crs is None or mun_gdf.crs.to_string() != DEFAULT_CRS:
+            mun_gdf = mun_gdf.to_crs(DEFAULT_CRS)
 
         # Inset Axes no início absoluto da quina superior esquerda (borderpad=0.0)
         ax_inset = inset_axes(

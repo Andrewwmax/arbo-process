@@ -13,6 +13,7 @@ from src.config import (
     get_output_dir,
 )
 from src.logs.the_logger import get_app_logger
+from src.validation.schema_validator import sanitize_geometries
 
 logger = get_app_logger()
 
@@ -20,12 +21,18 @@ logger = get_app_logger()
 def generate_exclusion_buffers(input_gdf: gpd.GeoDataFrame, buffer_radius_m: float) -> gpd.GeoDataFrame:
     """
     Gera buffers bidimensionais de segurança ao redor das geometrias de infraestrutura.
+    Exige CRS métrico projetado para cálculo dimensional correto.
     """
     if input_gdf is None or input_gdf.empty:
         return gpd.GeoDataFrame(geometry=[], crs=input_gdf.crs if input_gdf is not None else None)
         
-    buffered_geoms = input_gdf.geometry.buffer(buffer_radius_m)
-    buffer_gdf = gpd.GeoDataFrame(geometry=buffered_geoms, crs=input_gdf.crs)
+    sanitized = sanitize_geometries(input_gdf)
+    if sanitized.crs is None or not sanitized.crs.is_projected:
+        raise ValueError(
+            f"generate_exclusion_buffers exige CRS métrico projetado, mas encontrou: '{sanitized.crs}'"
+        )
+    buffered_geoms = sanitized.geometry.buffer(buffer_radius_m)
+    buffer_gdf = gpd.GeoDataFrame(geometry=buffered_geoms, crs=sanitized.crs)
     return buffer_gdf
 
 

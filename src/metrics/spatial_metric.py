@@ -83,11 +83,22 @@ def calculate_spatial_metric_value(
 def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame) -> np.ndarray:
     """
     Calcula a distância euclidiana para a feição mais próxima utilizando cKDTree para alta performance.
-    Sporta geometrias de ponto, linha, polígono e geometrias multipartes (MultiPoint, MultiLineString, MultiPolygon).
+    Suporta geometrias de ponto, linha, polígono e geometrias multipartes (MultiPoint, MultiLineString, MultiPolygon).
+    Exige CRS métrico projetado para cálculo em metros.
     """
+    if points_gdf is None or points_gdf.empty:
+        return np.array([])
     if target_gdf is None or target_gdf.empty:
         return np.full(len(points_gdf), SENTINEL_NO_LAYER_DISTANCE)
         
+    if points_gdf.crs is not None and not points_gdf.crs.is_projected:
+        raise ValueError(f"compute_nearest_distance exige CRS métrico projetado nos pontos: '{points_gdf.crs}'")
+    if target_gdf.crs is not None:
+        if not target_gdf.crs.is_projected:
+            raise ValueError(f"compute_nearest_distance exige CRS métrico projetado no alvo: '{target_gdf.crs}'")
+        if points_gdf.crs is not None and target_gdf.crs != points_gdf.crs:
+            target_gdf = target_gdf.to_crs(points_gdf.crs)
+
     pts_coords = np.array([(geom.x, geom.y) for geom in points_gdf.geometry])
     
     target_pts = []

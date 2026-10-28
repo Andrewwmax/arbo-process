@@ -17,7 +17,7 @@ import geopandas as gpd
 
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Union
 
 from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
 from src.indices import calculate_index_from_fused_raster
@@ -111,8 +111,19 @@ from src.visualization.map_exporter import (
     export_all_comparative_stage_maps,
 )
 from src.width_analysis.main import analyze_polygon_width
+from src.validation.schema_validator import (
+    ensure_metric_crs,
+    sanitize_geometries,
+    validate_required_columns,
+)
 
 logger = get_app_logger()
+
+
+def _read_vector_safely_projected(path: Union[str, Path], expected_crs: str = DEFAULT_CRS) -> gpd.GeoDataFrame:
+    """Carrega camada vetorial, sanitiza geometrias e assegura CRS métrico projetado."""
+    gdf = gpd.read_file(path)
+    return ensure_metric_crs(sanitize_geometries(gdf), expected_crs=expected_crs)
 
 
 def resolve_municipality_data_paths(
@@ -536,14 +547,14 @@ def run_pipeline(
     # -------------------------------------------------------------------------
     logger.info("Etapa 3: Carregando camadas de infraestrutura cinza e medindo distâncias euclidianas...")
     
-    # Carregamento de feições reais de postes e fiação com garantia de EPSG:31984
-    postes_gdf = gpd.read_file(paths["postes_gpkg"]).to_crs(DEFAULT_CRS) if paths["postes_gpkg"] else None
+    # Carregamento de feições reais de postes e fiação com validação estrita de CRS
+    postes_gdf = _read_vector_safely_projected(paths["postes_gpkg"]) if paths["postes_gpkg"] else None
     
     tensao_gdfs = []
     if paths["tensao_bt_gpkg"]:
-        tensao_gdfs.append(gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS))
+        tensao_gdfs.append(_read_vector_safely_projected(paths["tensao_bt_gpkg"]))
     if paths["tensao_mt_gpkg"]:
-        tensao_gdfs.append(gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS))
+        tensao_gdfs.append(_read_vector_safely_projected(paths["tensao_mt_gpkg"]))
         
     fiacao_gdf = pd.concat(tensao_gdfs, ignore_index=True) if tensao_gdfs else None
 
@@ -588,7 +599,7 @@ def run_pipeline(
 
     if paths.get("bueiro_gpkg"):
         try:
-            bueiro_gdf = gpd.read_file(paths["bueiro_gpkg"]).to_crs(DEFAULT_CRS)
+            bueiro_gdf = _read_vector_safely_projected(paths["bueiro_gpkg"])
             if not bueiro_gdf.empty:
                 buffers_dict["bueiro"] = generate_exclusion_buffers(bueiro_gdf, buffer_radius_m=buffer_bueiro)
                 b_gdf = bueiro_gdf.copy()
@@ -600,7 +611,7 @@ def run_pipeline(
 
     if paths.get("tensao_bt_gpkg"):
         try:
-            bt_gdf = gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS)
+            bt_gdf = _read_vector_safely_projected(paths["tensao_bt_gpkg"])
             if not bt_gdf.empty:
                 bt_copy = bt_gdf.copy()
                 bt_copy["tipo_rede"] = "BT"
@@ -610,7 +621,7 @@ def run_pipeline(
 
     if paths.get("tensao_mt_gpkg"):
         try:
-            mt_gdf = gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS)
+            mt_gdf = _read_vector_safely_projected(paths["tensao_mt_gpkg"])
             if not mt_gdf.empty:
                 mt_copy = mt_gdf.copy()
                 mt_copy["tipo_rede"] = "MT"
@@ -623,7 +634,7 @@ def run_pipeline(
 
     if paths.get("agua_gpkg"):
         try:
-            agua_gdf = gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS)
+            agua_gdf = _read_vector_safely_projected(paths["agua_gpkg"])
             if not agua_gdf.empty:
                 a_copy = agua_gdf.copy()
                 a_copy["tipo_rede"] = "Agua"
@@ -633,7 +644,7 @@ def run_pipeline(
 
     if paths.get("esgoto_gpkg"):
         try:
-            esgoto_gdf = gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS)
+            esgoto_gdf = _read_vector_safely_projected(paths["esgoto_gpkg"])
             if not esgoto_gdf.empty:
                 e_copy = esgoto_gdf.copy()
                 e_copy["tipo_rede"] = "Esgoto"
@@ -645,12 +656,12 @@ def run_pipeline(
         pipe_gdfs = []
         if paths.get("esgoto_gpkg"):
             try:
-                pipe_gdfs.append(gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS))
+                pipe_gdfs.append(_read_vector_safely_projected(paths["esgoto_gpkg"]))
             except Exception:
                 pass
         if paths.get("agua_gpkg"):
             try:
-                pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
+                pipe_gdfs.append(_read_vector_safely_projected(paths["agua_gpkg"]))
             except Exception:
                 pass
         if pipe_gdfs:
@@ -659,7 +670,7 @@ def run_pipeline(
 
     if paths.get("gas_gpkg"):
         try:
-            gas_gdf = gpd.read_file(paths["gas_gpkg"]).to_crs(DEFAULT_CRS)
+            gas_gdf = _read_vector_safely_projected(paths["gas_gpkg"])
             if not gas_gdf.empty:
                 buffers_dict["gas"] = generate_exclusion_buffers(gas_gdf, buffer_radius_m=buffer_gas)
                 g_copy = gas_gdf.copy()
