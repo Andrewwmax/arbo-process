@@ -4,7 +4,7 @@
 > **Módulo:** `arbo-process` (Pipeline de Processamento Espacial, Métricas e Seleção)  
 > **Sistema Geodésico Padrão:** `SIRGAS 2000 / UTM zone 24S` (`EPSG:31984`)  
 > **Resolução Espacial:** 2,0 metros (CBERS-4A WPM fundido)  
-> **Status de Testes:** 86/86 testes aprovados (100% passing) ✅  
+> **Status de Testes:** 137/137 testes aprovados (100% passing) ✅  
 
 ---
 
@@ -208,7 +208,7 @@ Ao trabalhar no repositório `arbo-process`, você **DEVE SEGUIR ESTRITAMENTE** 
    - Módulos de exportação de dados (como `width_analysis/export.py`) devem tratar listas de medições vazias sem lançar exceções de ausência de coluna de geometria.
 
 6. **Conservação de Testes e Não-Invenção de Dados:**
-   - Todos os 86 testes da suíte devem continuar passando (`86 passed`).
+   - Todos os 137 testes da suíte devem continuar passando (`137 passed`).
    - Não invente dados de campo ou redes subterrâneas. Se um dado não estiver disponível na localidade, resolva como `None` e adote regras seguras de fallback.
 
 ---
