@@ -1,5 +1,6 @@
 import geopandas as gpd
 import pandas as pd
+import pytest
 from src.config import DATA_DIR
 from src.preprocessing.candidate_mask import filter_vacant_centroids
 from src.metrics.spatial_metric import calculate_spatial_metric_value
@@ -11,7 +12,8 @@ def test_integration_pipeline_linhares():
     species_path = DATA_DIR / "linhares_shell" / "linhares_especies.csv"
     if not species_path.exists():
         species_path = DATA_DIR / "linhares_shell" / "especies" / "linhares_especies.csv"
-    assert species_path.exists()
+    if not species_path.exists():
+        pytest.skip(f"Dados reais de espécies não encontrados em {species_path}")
     df_species = pd.read_csv(species_path)
     assert not df_species.empty
     

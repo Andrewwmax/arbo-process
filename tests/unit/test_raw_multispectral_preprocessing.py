@@ -95,10 +95,15 @@ def test_preprocess_and_normalize_spectral_raster_synthetic():
 
 
 def test_resolve_municipality_data_paths_uses_location_folder_by_default():
+    import pytest
     from src.config import DATA_DIR
+    sm_dir = DATA_DIR / "saomateus_litoraneo"
+    if not sm_dir.exists():
+        pytest.skip(f"Diretório de dados reais de São Mateus não encontrado: {sm_dir}")
     paths = resolve_municipality_data_paths(DATA_DIR, "saomateus")
 
     assert paths["raster_tif"] is not None
     assert "saomateus_litoraneo" in str(paths["raster_tif"])
     assert paths["raster_tif"].name.startswith("SM_PAN_CBERS_4A_WPM_")
     assert paths["raster_tif"].name.endswith(".tif")
+
