@@ -37,3 +37,13 @@ def test_spatial_metric_intermediate_score():
         collisions=[1, 1, 1],
     )
     assert pytest.approx(score, abs=1e-2) == 50.0
+
+
+def test_spatial_metric_narrow_sidewalk_returns_zero():
+    score = calculate_spatial_metric_value(
+        l_c=1.2,
+        d_p=6.0,
+        d_re=4.0,
+        collisions=[1, 1, 1],
+    )
+    assert score == 0.0

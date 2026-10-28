@@ -22,6 +22,7 @@ from src.config import (
     LIMIAR_IDEAL_FIACAO,
     validate_weights,
     get_output_dir,
+    MIN_SIDEWALK_WIDTH,
 )
 from src.logs.the_logger import get_app_logger
 
@@ -61,7 +62,7 @@ def calculate_spatial_metric_value(
             collision_operator = 0
             break
             
-    if collision_operator == 0:
+    if collision_operator == 0 or l_c < MIN_SIDEWALK_WIDTH:
         return 0.0
         
     norm_lc = normalize_linear(l_c, LIMIAR_MIN_CALCADA, LIMIAR_IDEAL_CALCADA)
