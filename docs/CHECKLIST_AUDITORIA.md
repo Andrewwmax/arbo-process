@@ -28,10 +28,10 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 1.15 (18bbb6b) Atualizar documentação (AGENTS.md: 86→137 testes; ARCHITECTURE.md) (B15)
 
 ## Fase 2 — Constantes, CRS, correções científicas e performance
-- [ ] 2.01 Unificar as 3 constantes de 1,5 m de calçada (`MIN_SIDEWALK_WIDTH` como oficial) sem mudar valores (B5)
-- [ ] 2.02 `calculate_spatial_metric_value` retorna 0 se `l_c < MIN_SIDEWALK_WIDTH` + teste (B5)
-- [ ] 2.03 Constantes novas no `config.py`/`.env`/`.env.example` com comentário de uso: `MAX_SEARCH_DISTANCE_M`, `NDVI_DENSE_CANOPY_THRESHOLD`, `DIST_MIN_TUBULACAO_RAIZ_M`, `MIN_POLYGON_AREA_M2`, `MIN_HOLE_AREA_M2`, sentinelas, percentis, semente (B2, B3, backlog tópico 2)
-- [ ] 2.04 Trocar literais por constantes já existentes (9 casos: `EXTRA_*`, `LIMIAR_MIN_FIACAO`, `BUFFER_BUEIRO_M`, bandas) e verificar que `main.py` repassa `EXTRA_*` a `width_analysis`
+- [x] 2.01 (e9e72bd) Unificar as 3 constantes de 1,5 m de calçada (`MIN_SIDEWALK_WIDTH` como oficial) sem mudar valores (B5)
+- [x] 2.02 (78d00a5) `calculate_spatial_metric_value` retorna 0 se `l_c < MIN_SIDEWALK_WIDTH` + teste (B5)
+- [x] 2.03 (80ec16a) Constantes novas no `config.py`/`.env`/`.env.example` com comentário de uso: `MAX_SEARCH_DISTANCE_M`, `NDVI_DENSE_CANOPY_THRESHOLD`, `DIST_MIN_TUBULACAO_RAIZ_M`, `MIN_POLYGON_AREA_M2`, `MIN_HOLE_AREA_M2`, sentinelas, percentis, semente (B2, B3, backlog tópico 2)
+- [x] 2.04 (a705b77) Trocar literais por constantes já existentes (9 casos: `EXTRA_*`, `LIMIAR_MIN_FIACAO`, `BUFFER_BUEIRO_M`, bandas) e verificar que `main.py` repassa `EXTRA_*` a `width_analysis`
 - [ ] 2.05 `ARBO_LOG_LEVEL` para o `config.py`, padrão `INFO` (M11, B17)
 - [ ] 2.06 Teste automático de deriva `config.py` × `.env.example`; completar chaves ausentes (M11)
 - [ ] 2.07 Integrar `schema_validator`: guarda de CRS métrico + `sanitize_geometries` + `validate_required_columns` (C2, A2)
