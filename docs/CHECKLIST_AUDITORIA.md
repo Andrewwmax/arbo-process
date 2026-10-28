@@ -62,6 +62,6 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 3.10 (c73a014) `pytest.skip` quando faltar dado real nos testes de integração (M13)
 
 ## Fase 4 — Entrega
-- [ ] 4.01 Suíte completa verde + cobertura medida (meta: ≥ 74%, sem queda)
+- [x] 4.01 Suíte completa verde (198/198 testes) + cobertura medida: 84% (meta: ≥ 74%, sem queda)
 - [ ] 4.02 Regenerar tabelas LaTeX (após C4) e aplicar no repositório `raw-monograph-arbo-process`, com tag específica da correção
 - [ ] 4.03 Merge da branch e tag `v2.0` ("delivery") nos dois repositórios
