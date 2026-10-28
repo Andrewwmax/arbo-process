@@ -295,6 +295,11 @@ PERCENTILE_MIN_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MIN_NORMALIZATION
 PERCENTILE_MAX_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MAX_NORMALIZATION", 99.0, float)  # Percentil superior para normalização empírica de índices
 RANDOM_SEED: int = get_env("ARBO_RANDOM_SEED", 42, int)  # Semente fixa para reprodutibilidade estrita
 
+# ------------------------------------------------------------------------------
+# 17. CONFIGURAÇÃO DE LOGGING
+# ------------------------------------------------------------------------------
+ARBO_LOG_LEVEL: str = get_env("ARBO_LOG_LEVEL", "INFO", str).strip().upper()
+
 
 _CURRENT_RUN_OUTPUT_DIR: Optional[Path] = None
 

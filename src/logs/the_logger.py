@@ -158,8 +158,12 @@ class LoggerManager:
 
 
 def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.log") -> logging.Logger:
-    env_level_str = os.getenv("ARBO_LOG_LEVEL", "TRACE").strip().upper()
-    resolved_level = LoggerManager.LOG_LEVELS.get(env_level_str, LoggerManager.TRACE)
+    try:
+        from src.config import ARBO_LOG_LEVEL
+        env_level_str = ARBO_LOG_LEVEL
+    except Exception:
+        env_level_str = os.getenv("ARBO_LOG_LEVEL", "INFO").strip().upper()
+    resolved_level = LoggerManager.LOG_LEVELS.get(env_level_str, LoggerManager.INFO)
     logger = LoggerManager(
         name=name,
         level=resolved_level,
