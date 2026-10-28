@@ -4,6 +4,7 @@ from rasterio.transform import from_origin
 from shapely.geometry import Polygon
 from src.preprocessing.candidate_mask import (
     extract_vacant_centroids_from_raster_data,
+    extract_vacant_centroids_optimized,
 )
 
 
@@ -25,7 +26,7 @@ def test_extract_vacant_centroids_from_raster_data():
     ])
     sidewalk_gdf = gpd.GeoDataFrame({"largura_calcada_m": [2.5]}, geometry=[sidewalk_poly], crs="EPSG:31984")
 
-    centroids_gdf = extract_vacant_centroids_from_raster_data(
+    centroids_old = extract_vacant_centroids_from_raster_data(
         ndvi_array=ndvi_array,
         transform=transform,
         crs="EPSG:31984",
@@ -33,8 +34,21 @@ def test_extract_vacant_centroids_from_raster_data():
         max_ndvi=0.3,
     )
 
-    assert not centroids_gdf.empty
-    assert "ndvi" in centroids_gdf.columns
-    assert "largura_calcada_m" in centroids_gdf.columns
-    assert all(centroids_gdf["ndvi"] < 0.3)
-    assert all(centroids_gdf["largura_calcada_m"] >= 1.5)
+    centroids_opt = extract_vacant_centroids_optimized(
+        ndvi_array=ndvi_array,
+        transform=transform,
+        crs="EPSG:31984",
+        sidewalk_gdf=sidewalk_gdf,
+        max_ndvi=0.3,
+    )
+
+    assert not centroids_old.empty
+    assert not centroids_opt.empty
+    assert len(centroids_old) == len(centroids_opt)
+
+    # Verifica paridade exata de coordenadas e atributos
+    assert np.allclose(centroids_old.geometry.x.values, centroids_opt.geometry.x.values)
+    assert np.allclose(centroids_old.geometry.y.values, centroids_opt.geometry.y.values)
+    assert np.allclose(centroids_old["ndvi"].values, centroids_opt["ndvi"].values)
+    assert all(centroids_opt["ndvi"] < 0.3)
+    assert all(centroids_opt["largura_calcada_m"] >= 1.5)

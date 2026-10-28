@@ -239,6 +239,71 @@ def extract_vacant_centroids_from_raster_data(
     return filtered_gdf
 
 
+def extract_vacant_centroids_optimized(
+    ndvi_array: np.ndarray,
+    transform: Affine,
+    crs: str,
+    sidewalk_gdf: gpd.GeoDataFrame,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
+    width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
+) -> gpd.GeoDataFrame:
+    """
+    Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame
+    de Centroides de forma totalmente vetorizada (rasterio.transform.xy + gpd.points_from_xy),
+    eliminando o laço Python por pixel (M1).
+    """
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    logger.debug(f"Extraindo centroides vetorizados de matriz de forma {ndvi_array.shape} com max_index < {effective_max}")
+
+    # Condição: índice vago (< effective_max) e válido (>= -1.0)
+    valid_mask = (ndvi_array < effective_max) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
+    rows, cols = np.where(valid_mask)
+
+    if len(rows) == 0:
+        logger.warning("Nenhum pixel vago encontrado na matriz fornecida.")
+        return gpd.GeoDataFrame(columns=["ndvi", "largura_calcada_m", "geometry"], crs=crs)
+
+    # Vetorização pura: rasterio.transform.xy + gpd.points_from_xy
+    xs, ys = rasterio.transform.xy(transform, rows, cols, offset="center")
+    points_gdf = gpd.GeoDataFrame(
+        {"ndvi": ndvi_array[rows, cols].astype(float)},
+        geometry=gpd.points_from_xy(xs, ys),
+        crs=crs,
+    )
+
+    # Cruzamento com o vetor de calçadas para filtrar apenas pontos contidos nas calçadas
+    if sidewalk_gdf is not None and not sidewalk_gdf.empty:
+        if sidewalk_gdf.crs != points_gdf.crs:
+            sidewalk_gdf = sidewalk_gdf.to_crs(points_gdf.crs)
+
+        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[["geometry"]], how="inner", predicate="intersects")
+        joined_gdf = joined_gdf.drop(columns=["index_right"], errors="ignore")
+    else:
+        joined_gdf = points_gdf
+
+    # Se pontos de medição do width_analysis forem fornecidos, atribui a largura local exata L_c
+    if width_pts_gdf is not None and not width_pts_gdf.empty:
+        joined_gdf = assign_local_width_from_analysis(
+            joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
+        )
+    elif "largura_calcada_m" not in joined_gdf.columns:
+        joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
+
+    filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    logger.info(f"Centroides de pixels vagos extraídos (otimizado): {len(filtered_gdf)} pontos candidatos.")
+    return filtered_gdf
+
+
+extract_vacant_centroids_from_raster_data_optimized = extract_vacant_centroids_optimized
+
+
 def process_ndvi_tif_file(
     tif_path: str,
     sidewalk_gpkg_path: Optional[str] = None,
@@ -312,7 +377,7 @@ def process_ndvi_tif_file(
                 veg_array = dataset.read(1)
             transform = dataset.transform
             
-        centroids_gdf = extract_vacant_centroids_from_raster_data(
+        centroids_gdf = extract_vacant_centroids_optimized(
             ndvi_array=veg_array,
             transform=transform,
             crs=raster_crs,
