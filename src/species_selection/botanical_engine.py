@@ -34,6 +34,17 @@ from src.logs.the_logger import get_app_logger
 logger = get_app_logger()
 
 
+def _safe_distance(val: Any, default: float = SENTINEL_BOTANICAL_DISTANCE) -> float:
+    """Extrai distância de forma segura tratando None, NaN e inf."""
+    if val is None:
+        return default
+    try:
+        fval = float(val)
+        return default if np.isnan(fval) else fval
+    except (ValueError, TypeError):
+        return default
+
+
 def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
     """
     Extrai determinísticamente um valor numérico de strings, faixas ou números escalares.
@@ -136,27 +147,37 @@ def classify_compliant_species_for_site(
     if df_species.empty:
         return df_species
 
-    largura_calcada = float(site_params.get("largura_calcada_m", 2.5))
+    largura_val = site_params.get("largura_calcada_m")
+    if largura_val is None or (isinstance(largura_val, float) and np.isnan(largura_val)):
+        logger.warning(
+            f"largura_calcada_m não fornecida em site_params; adotando fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
+        largura_calcada = IDEAL_SIDEWALK_WIDTH
+    else:
+        largura_calcada = float(largura_val)
 
     # 1. Regra 1: Acessibilidade Mínima da Calçada
     if largura_calcada < MIN_SIDEWALK_WIDTH:
         return pd.DataFrame(columns=df_species.columns)
 
     # Parâmetros de contexto físico do sítio
+    d_re_val = _safe_distance(site_params.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
     fiacao = bool(
         site_params.get("fiacao_presente", False)
         or site_params.get("colisao_fiacao", 1) == 0
-        or float(site_params.get("d_re", SENTINEL_BOTANICAL_DISTANCE)) < LIMIAR_MIN_FIACAO
+        or d_re_val < LIMIAR_MIN_FIACAO
     )
+    d_tub_val = _safe_distance(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
     tubulacao = bool(
         site_params.get("tubulacao_proxima", False)
         or site_params.get("colisao_tubulacao", 1) == 0
         or site_params.get("colisao_gas", 1) == 0
-        or float(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE)) < DIST_MIN_TUBULACAO_RAIZ_M
+        or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
     )
+    d_bueiro_val = _safe_distance(site_params.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
     bueiro = bool(
         site_params.get("bueiro_proximo", False)
-        or float(site_params.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE)) < BUFFER_BUEIRO_M
+        or d_bueiro_val < BUFFER_BUEIRO_M
     )
 
     keep_indices = []
@@ -353,14 +374,22 @@ def select_best_species_for_centroids(
         if row.get("me_p", 0.0) <= 0.0:
             continue
 
-        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or row.get("d_re", SENTINEL_BOTANICAL_DISTANCE) < LIMIAR_MIN_FIACAO)
+        d_re_val = _safe_distance(row.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
+        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or d_re_val < LIMIAR_MIN_FIACAO)
+        d_tub_val = _safe_distance(row.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
         tubulacao = bool(
             row.get("colisao_tubulacao", 1) == 0
             or row.get("colisao_gas", 1) == 0
-            or row.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE) < DIST_MIN_TUBULACAO_RAIZ_M
+            or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
         )
-        bueiro = bool(row.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE) < BUFFER_BUEIRO_M)
-        calcada_w = round(float(row.get("largura_calcada_m", IDEAL_SIDEWALK_WIDTH)), 1)
+        d_bueiro_val = _safe_distance(row.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
+        bueiro = bool(d_bueiro_val < BUFFER_BUEIRO_M)
+
+        calcada_val = row.get("largura_calcada_m")
+        if calcada_val is None or (isinstance(calcada_val, float) and np.isnan(calcada_val)):
+            calcada_w = IDEAL_SIDEWALK_WIDTH
+        else:
+            calcada_w = round(float(calcada_val), 1)
 
         cache_key = (fiacao, tubulacao, bueiro, calcada_w)
 

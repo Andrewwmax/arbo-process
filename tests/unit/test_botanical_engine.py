@@ -249,3 +249,34 @@ def test_select_best_species_for_centroids_enrichment():
     assert cova2["especie_recomendada"] is None
 
 
+def test_safe_distance_and_sentinels():
+    from src.species_selection.botanical_engine import _safe_distance, classify_compliant_species_for_site
+    from src.config import SENTINEL_BOTANICAL_DISTANCE
+
+    # Safe distance handles None, NaN, inf, valid floats
+    assert _safe_distance(None) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(np.nan) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(float("nan")) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(np.inf) == np.inf
+    assert _safe_distance(12.5) == 12.5
+    assert _safe_distance("invalid") == SENTINEL_BOTANICAL_DISTANCE
+
+    # classify_compliant_species_for_site handles missing or NaN largura_calcada_m via fallback
+    sp_df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Spec 1"],
+        "identificacao_nome_popular": ["Pop 1"],
+        "dimensoes_altura_maxima_comum_m": [4.0],
+        "dimensoes_dap_maximo_diametro_cm": [20.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante"],
+        "morfologia_formato_da_copa": ["Colunar"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia"],
+        "seguranca_presenca_de_espinhos_aculeos": [False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa"],
+        "fruto_comprimento_do_fruto_mm": ["20"],
+    })
+    # Sem largura informada: adota IDEAL_SIDEWALK_WIDTH (2.5) e não descarta
+    res = classify_compliant_species_for_site(sp_df, {"fiacao_presente": False})
+    assert len(res) == 1
+
+
+

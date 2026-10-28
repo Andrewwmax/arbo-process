@@ -52,3 +52,35 @@ def test_extract_vacant_centroids_from_raster_data():
     assert np.allclose(centroids_old["ndvi"].values, centroids_opt["ndvi"].values)
     assert all(centroids_opt["ndvi"] < 0.3)
     assert all(centroids_opt["largura_calcada_m"] >= 1.5)
+
+
+def test_extract_vacant_centroids_discard_narrow_sidewalk():
+    """Testa se centroides em calçada estreita (< min_sidewalk_width) são descartados."""
+    ndvi_array = np.array([[0.1, 0.2]], dtype=np.float32)
+    transform = from_origin(365000, 7920000, 2.0, 2.0)
+    sidewalk_poly = Polygon([
+        (364990, 7919990), (365010, 7919990), (365010, 7920010), (364990, 7920010), (364990, 7919990)
+    ])
+    # Largura de calçada 1.2m < 1.5m
+    sidewalk_gdf = gpd.GeoDataFrame({"largura_calcada_m": [1.2]}, geometry=[sidewalk_poly], crs="EPSG:31984")
+
+    centroids_old = extract_vacant_centroids_from_raster_data(
+        ndvi_array=ndvi_array,
+        transform=transform,
+        crs="EPSG:31984",
+        sidewalk_gdf=sidewalk_gdf,
+        max_ndvi=0.3,
+        min_sidewalk_width=1.5,
+    )
+    centroids_opt = extract_vacant_centroids_optimized(
+        ndvi_array=ndvi_array,
+        transform=transform,
+        crs="EPSG:31984",
+        sidewalk_gdf=sidewalk_gdf,
+        max_ndvi=0.3,
+        min_sidewalk_width=1.5,
+    )
+
+    assert centroids_old.empty
+    assert centroids_opt.empty
+

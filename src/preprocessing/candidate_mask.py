@@ -221,7 +221,10 @@ def extract_vacant_centroids_from_raster_data(
         if sidewalk_gdf.crs != points_gdf.crs:
             sidewalk_gdf = sidewalk_gdf.to_crs(points_gdf.crs)
             
-        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[["geometry"]], how="inner", predicate="intersects")
+        cols_to_join = ["geometry"]
+        if "largura_calcada_m" in sidewalk_gdf.columns:
+            cols_to_join.append("largura_calcada_m")
+        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[cols_to_join], how="inner", predicate="intersects")
         joined_gdf = joined_gdf.drop(columns=["index_right"], errors="ignore")
     else:
         joined_gdf = points_gdf
@@ -232,9 +235,21 @@ def extract_vacant_centroids_from_raster_data(
             joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
         )
     elif "largura_calcada_m" not in joined_gdf.columns:
+        logger.warning(
+            f"Coluna 'largura_calcada_m' ausente e medição de largura indisponível. "
+            f"Atribuindo fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
         joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
 
+    num_total_candidates = len(joined_gdf)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    num_discarded = num_total_candidates - len(filtered_gdf)
+    if num_discarded > 0:
+        logger.info(
+            f"Descarte de centroides por largura de calçada < {min_sidewalk_width:.2f}m "
+            f"(ou sem medição próxima a <= {max_search_distance:.1f}m): "
+            f"{num_discarded} pontos descartados de {num_total_candidates}."
+        )
     logger.info(f"Centroides de pixels vagos extraídos: {len(filtered_gdf)} pontos candidatos.")
     return filtered_gdf
 
@@ -283,7 +298,10 @@ def extract_vacant_centroids_optimized(
         if sidewalk_gdf.crs != points_gdf.crs:
             sidewalk_gdf = sidewalk_gdf.to_crs(points_gdf.crs)
 
-        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[["geometry"]], how="inner", predicate="intersects")
+        cols_to_join = ["geometry"]
+        if "largura_calcada_m" in sidewalk_gdf.columns:
+            cols_to_join.append("largura_calcada_m")
+        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[cols_to_join], how="inner", predicate="intersects")
         joined_gdf = joined_gdf.drop(columns=["index_right"], errors="ignore")
     else:
         joined_gdf = points_gdf
@@ -294,9 +312,21 @@ def extract_vacant_centroids_optimized(
             joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
         )
     elif "largura_calcada_m" not in joined_gdf.columns:
+        logger.warning(
+            f"Coluna 'largura_calcada_m' ausente e medição de largura indisponível. "
+            f"Atribuindo fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
         joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
 
+    num_total_candidates = len(joined_gdf)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    num_discarded = num_total_candidates - len(filtered_gdf)
+    if num_discarded > 0:
+        logger.info(
+            f"Descarte de centroides por largura de calçada < {min_sidewalk_width:.2f}m "
+            f"(ou sem medição próxima a <= {max_search_distance:.1f}m): "
+            f"{num_discarded} pontos descartados de {num_total_candidates}."
+        )
     logger.info(f"Centroides de pixels vagos extraídos (otimizado): {len(filtered_gdf)} pontos candidatos.")
     return filtered_gdf
 

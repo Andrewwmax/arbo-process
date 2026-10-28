@@ -34,14 +34,14 @@ logger = get_app_logger()
 def normalize_linear(value: float, min_threshold: float, ideal_threshold: float) -> float:
     """
     Realiza a normalização linear de um parâmetro contínuo entre 0.0 e 1.0.
-    - Se value <= min_threshold -> 0.0
-    - Se value >= ideal_threshold -> 1.0
+    - Se value é NaN ou value <= min_threshold (inclui -inf) -> 0.0
+    - Se value >= ideal_threshold ou value é +inf -> 1.0
     """
-    if value <= min_threshold:
+    if np.isnan(value) or value <= min_threshold:
         return 0.0
     if value >= ideal_threshold:
         return 1.0
-    return (value - min_threshold) / (ideal_threshold - min_threshold)
+    return float((value - min_threshold) / (ideal_threshold - min_threshold))
 
 
 def normalize_linear_vectorized(
@@ -51,14 +51,15 @@ def normalize_linear_vectorized(
 ) -> np.ndarray:
     """
     Realiza a normalização linear vetorizada de um array/série de parâmetros entre 0.0 e 1.0.
-    - Se value <= min_threshold -> 0.0
-    - Se value >= ideal_threshold -> 1.0
+    Trata explicitamente NaN (-> 0.0) e inf (-> 1.0).
     """
     arr = np.asarray(values, dtype=float)
     if ideal_threshold == min_threshold:
-        return np.where(arr >= ideal_threshold, 1.0, 0.0)
+        res = np.where(arr >= ideal_threshold, 1.0, 0.0)
+        return np.where(np.isnan(arr), 0.0, res)
     normalized = (arr - min_threshold) / (ideal_threshold - min_threshold)
-    return np.clip(normalized, 0.0, 1.0)
+    clipped = np.clip(normalized, 0.0, 1.0)
+    return np.where(np.isnan(arr), 0.0, clipped)
 
 
 def calculate_spatial_metric_value(
@@ -81,7 +82,7 @@ def calculate_spatial_metric_value(
             collision_operator = 0
             break
             
-    if collision_operator == 0 or l_c < MIN_SIDEWALK_WIDTH:
+    if collision_operator == 0 or np.isnan(l_c) or l_c < MIN_SIDEWALK_WIDTH:
         return 0.0
         
     norm_lc = normalize_linear(l_c, LIMIAR_MIN_CALCADA, LIMIAR_IDEAL_CALCADA)
@@ -140,8 +141,8 @@ def calculate_spatial_metric_optimized(
         elif col_arr.ndim == 1:
             score = np.where(col_arr == 0, 0.0, score)
 
-    # Regra de Acessibilidade: Calçada < MIN_SIDEWALK_WIDTH recebe ME_p = 0.0 (B5)
-    score = np.where(l_c_arr < min_sidewalk_width, 0.0, score)
+    # Regra de Acessibilidade: Calçada < MIN_SIDEWALK_WIDTH ou NaN recebe ME_p = 0.0 (B5, M3)
+    score = np.where(np.isnan(l_c_arr) | (l_c_arr < min_sidewalk_width), 0.0, score)
 
     return np.round(score, 2)
 
