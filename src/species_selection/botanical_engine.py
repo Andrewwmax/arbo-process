@@ -24,6 +24,7 @@ from src.config import (
     SCORE_BONUS_FAUNA,
     SCORE_BONUS_GROWTH,
     LIMIAR_MIN_FIACAO,
+    RAIO_PRESENCA_FIACAO_M,
     BUFFER_BUEIRO_M,
     DIST_MIN_TUBULACAO_RAIZ_M,
     SENTINEL_BOTANICAL_DISTANCE,
@@ -165,7 +166,7 @@ def classify_compliant_species_for_site(
     fiacao = bool(
         site_params.get("fiacao_presente", False)
         or site_params.get("colisao_fiacao", 1) == 0
-        or d_re_val < LIMIAR_MIN_FIACAO
+        or d_re_val <= RAIO_PRESENCA_FIACAO_M
     )
     d_tub_val = _safe_distance(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
     tubulacao = bool(
@@ -375,15 +376,23 @@ def select_best_species_for_centroids(
             continue
 
         d_re_val = _safe_distance(row.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
-        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or d_re_val < LIMIAR_MIN_FIACAO)
+        fiacao = bool(
+            row.get("fiacao_presente", False)
+            or row.get("colisao_fiacao", 1) == 0
+            or d_re_val <= RAIO_PRESENCA_FIACAO_M
+        )
         d_tub_val = _safe_distance(row.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
         tubulacao = bool(
-            row.get("colisao_tubulacao", 1) == 0
+            row.get("tubulacao_proxima", False)
+            or row.get("colisao_tubulacao", 1) == 0
             or row.get("colisao_gas", 1) == 0
             or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
         )
         d_bueiro_val = _safe_distance(row.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
-        bueiro = bool(d_bueiro_val < BUFFER_BUEIRO_M)
+        bueiro = bool(
+            row.get("bueiro_proximo", False)
+            or d_bueiro_val < BUFFER_BUEIRO_M
+        )
 
         calcada_val = row.get("largura_calcada_m")
         if calcada_val is None or (isinstance(calcada_val, float) and np.isnan(calcada_val)):

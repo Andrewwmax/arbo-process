@@ -64,6 +64,9 @@ from src.config import (
     BUFFER_TUBULACAO_M,
     BUFFER_GAS_M,
     BUFFER_BUEIRO_M,
+    RAIO_PRESENCA_FIACAO_M,
+    DIST_MIN_TUBULACAO_RAIZ_M,
+    SENTINEL_NO_LAYER_DISTANCE,
     EXPORT_MAP_IMAGES,
     EXPORT_COMPARATIVES,
     EXPORT_STATISTICS_LATEX,
@@ -709,6 +712,16 @@ def run_pipeline(
     )
 
     evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
+
+    # Medição contínua de distâncias a tubulações e bueiros para subsidiar regras botânicas (C3)
+    all_pipes = [g for g in [agua_gdf, esgoto_gdf, gas_gdf] if g is not None and not g.empty]
+    tubulacao_geom_gdf = pd.concat(all_pipes, ignore_index=True) if all_pipes else None
+    evaluated_gdf["d_tubulacao"] = compute_nearest_distance_optimized(evaluated_gdf, tubulacao_geom_gdf)
+    evaluated_gdf["d_bueiro"] = compute_nearest_distance_optimized(evaluated_gdf, bueiro_gdf)
+    evaluated_gdf["fiacao_presente"] = evaluated_gdf["d_re"] <= RAIO_PRESENCA_FIACAO_M
+    evaluated_gdf["tubulacao_proxima"] = evaluated_gdf["d_tubulacao"] < DIST_MIN_TUBULACAO_RAIZ_M
+    evaluated_gdf["bueiro_proximo"] = evaluated_gdf["d_bueiro"] < BUFFER_BUEIRO_M
+
     art_matriz = save_decision_matrix_artifact(
         centroids_gdf=evaluated_gdf,
         buffers_dict=buffers_dict,

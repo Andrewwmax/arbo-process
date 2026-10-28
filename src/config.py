@@ -269,6 +269,7 @@ FOCAL_WINDOW_SIZE: int = get_env("ARBO_FOCAL_WINDOW_SIZE", 15, int)
 # ------------------------------------------------------------------------------
 # 14. PARÂMETROS BOTÂNICOS E REGRAS DA MATRIZ DE DECISÃO
 # ------------------------------------------------------------------------------
+RAIO_PRESENCA_FIACAO_M: float = get_env("ARBO_RAIO_PRESENCA_FIACAO_M", 3.0, float)  # Raio (m) para presença de fiação e restrição de porte H_max
 MAX_TREE_HEIGHT_UNDER_WIRING: float = get_env("ARBO_MAX_TREE_HEIGHT_UNDER_WIRING", 5.0, float)
 VALID_ROOT_TYPES: List[str] = _parse_list(get_env("ARBO_VALID_ROOT_TYPES", "Pivotante,Profunda", str))
 EXCLUDED_TOXICITY: str = get_env("ARBO_EXCLUDED_TOXICITY", "Alta", str)
