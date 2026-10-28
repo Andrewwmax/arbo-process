@@ -154,11 +154,13 @@ def extrair_estatisticas_metrica_decisao(run_dirs):
                 inaptas = int((gdf_d["me_p"] == 0).sum())
                 aptas = int((gdf_d["me_p"] > 0).sum())
             if "colisao_poste" in gdf_d.columns:
-                colisao_p = int(gdf_d["colisao_poste"].sum())
+                colisao_p = int((gdf_d["colisao_poste"] == 0).sum())
             if "colisao_fiacao" in gdf_d.columns:
-                colisao_f = int(gdf_d["colisao_fiacao"].sum())
+                colisao_f = int((gdf_d["colisao_fiacao"] == 0).sum())
             if "colisao_tubulacao" in gdf_d.columns:
-                colisao_t = int(gdf_d["colisao_tubulacao"].sum())
+                colisao_t = int((gdf_d["colisao_tubulacao"] == 0).sum())
+            colisao_g = int((gdf_d["colisao_gas"] == 0).sum()) if "colisao_gas" in gdf_d.columns else 0
+            colisao_b = int((gdf_d["colisao_bueiro"] == 0).sum()) if "colisao_bueiro" in gdf_d.columns else 0
 
         registros.append({
             "local": nome,
@@ -174,6 +176,8 @@ def extrair_estatisticas_metrica_decisao(run_dirs):
             "colisao_poste": colisao_p,
             "colisao_fiacao": colisao_f,
             "colisao_tubulacao": colisao_t,
+            "colisao_gas": colisao_g,
+            "colisao_bueiro": colisao_b,
         })
     return pd.DataFrame(registros)
 

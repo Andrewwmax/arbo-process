@@ -139,6 +139,7 @@ def test_gerar_tabelas_e_preencher_documento():
             "colisao_fiacao": 60,
             "colisao_tubulacao": 90,
             "colisao_gas": 0,
+            "colisao_bueiro": 0,
         }
         for mun in MUNICIPIOS_PADRAO
     ])
@@ -222,3 +223,88 @@ def test_exportar_csvs_consolidados(tmp_path):
     for p in paths.values():
         assert p.exists()
         assert p.stat().st_size > 0
+
+
+def test_c4_extrair_estatisticas_metrica_decisao_collision_counts(tmp_path):
+    """Garante que a contagem de colisões calcula (col == 0).sum() e inclui gás e bueiro (C4)."""
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from src.export.consolidar_estatisticas_latex import extrair_estatisticas_metrica_decisao
+
+    run_dir = tmp_path / "run_teste"
+    met_dir = run_dir / "02_Metrica_Espacial"
+    dec_dir = run_dir / "03_Matriz_Decisao"
+    met_dir.mkdir(parents=True)
+    dec_dir.mkdir(parents=True)
+
+    # 10 centroides avaliados com colisões conhecidas (1=livre, 0=colidido)
+    # Poste: 3 colisões (pontos com 0) e 7 livres (pontos com 1)
+    # Fiação: 4 colisões (pontos com 0)
+    # Tubulação: 2 colisões (pontos com 0)
+    # Gás: 1 colisão (ponto com 0)
+    # Bueiro: 5 colisões (pontos com 0)
+    # ME_p: 6 inaptas (me_p = 0.0), 4 aptas (me_p = 75.0)
+    dec_gdf = gpd.GeoDataFrame({
+        "me_p": [75.0, 75.0, 75.0, 75.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "colisao_poste": [1, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+        "colisao_fiacao": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+        "colisao_tubulacao": [1, 1, 1, 1, 1, 1, 1, 1, 0, 0],
+        "colisao_gas": [1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+        "colisao_bueiro": [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+    }, geometry=[Point(i, i) for i in range(10)], crs="EPSG:31984")
+
+    met_gdf = dec_gdf[["me_p", "geometry"]].copy()
+
+    met_file = met_dir / "metrica_saomateus_litoraneo.gpkg"
+    dec_file = dec_dir / "matriz_decisao_saomateus_litoraneo.gpkg"
+
+    met_gdf.to_file(met_file, driver="GPKG")
+    dec_gdf.to_file(dec_file, driver="GPKG", layer="centroides_avaliados")
+
+    run_dirs = {"saomateus_litoraneo": run_dir}
+    df_res = extrair_estatisticas_metrica_decisao(run_dirs)
+
+    assert len(df_res) == 1
+    row = df_res[df_res["slug"] == "saomateus_litoraneo"].iloc[0]
+
+    # Validações estritas de C4:
+    assert row["covas_dbscan"] == 10
+    assert row["covas_inaptas"] == 6
+    assert row["covas_aptas"] == 4
+    # Contagens de colisões devem ser exatamente a quantidade de zeros (colisões reais):
+    assert row["colisao_poste"] == 3
+    assert row["colisao_fiacao"] == 4
+    assert row["colisao_tubulacao"] == 2
+    assert row["colisao_gas"] == 1
+    assert row["colisao_bueiro"] == 5
+
+
+def test_gerar_tabela_4_latex_includes_gas_and_bueiro():
+    """Valida se gerar_tabela_4_latex renderiza as linhas de Gás Subterrâneo e Bueiro."""
+    from src.export.consolidar_estatisticas_latex import gerar_tabela_4_latex, MUNICIPIOS_PADRAO
+
+    df_met = pd.DataFrame([
+        {
+            "slug": mun["slug"],
+            "col_header": mun["col_header"],
+            "covas_dbscan": 100,
+            "covas_inaptas": 25,
+            "covas_inaptas_pct": 25.0,
+            "covas_aptas": 75,
+            "covas_aptas_pct": 75.0,
+            "colisao_poste": 10,
+            "colisao_fiacao": 15,
+            "colisao_tubulacao": 5,
+            "colisao_gas": 2,
+            "colisao_bueiro": 8,
+        }
+        for mun in MUNICIPIOS_PADRAO
+    ])
+
+    tab_latex = gerar_tabela_4_latex(df_met)
+    assert r"Colisão com Poste ($D_p < 1,5$m)" in tab_latex
+    assert r"Colisão com Fiação ($D_{re} < 1,5$m)" in tab_latex
+    assert r"Colisão com Tubulação ($D_t < 1,0$m)" in tab_latex
+    assert r"Colisão com Gás Subterrâneo ($D_g < 3,0$m)" in tab_latex
+    assert r"Colisão com Bueiro ($D_b < 5,0$m)" in tab_latex
+

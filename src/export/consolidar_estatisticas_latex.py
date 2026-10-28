@@ -316,6 +316,7 @@ def extrair_estatisticas_metrica_decisao(run_dirs: Dict[str, Path]) -> pd.DataFr
         col_f = 0
         col_t = 0
         col_g = 0
+        col_b = 0
 
         if met_gpkgs:
             try:
@@ -336,14 +337,17 @@ def extrair_estatisticas_metrica_decisao(run_dirs: Dict[str, Path]) -> pd.DataFr
                 if "me_p" in gdf_d.columns:
                     inaptas = int((gdf_d["me_p"] == 0).sum())
                     aptas = int((gdf_d["me_p"] > 0).sum())
+                # Em buffers_exclusion, 1 = livre e 0 = colisão. Colisões são pontos com valor 0 (C4).
                 if "colisao_poste" in gdf_d.columns:
-                    col_p = int(gdf_d["colisao_poste"].sum())
+                    col_p = int((gdf_d["colisao_poste"] == 0).sum())
                 if "colisao_fiacao" in gdf_d.columns:
-                    col_f = int(gdf_d["colisao_fiacao"].sum())
+                    col_f = int((gdf_d["colisao_fiacao"] == 0).sum())
                 if "colisao_tubulacao" in gdf_d.columns:
-                    col_t = int(gdf_d["colisao_tubulacao"].sum())
+                    col_t = int((gdf_d["colisao_tubulacao"] == 0).sum())
                 if "colisao_gas" in gdf_d.columns:
-                    col_g = int(gdf_d["colisao_gas"].sum())
+                    col_g = int((gdf_d["colisao_gas"] == 0).sum())
+                if "colisao_bueiro" in gdf_d.columns:
+                    col_b = int((gdf_d["colisao_bueiro"] == 0).sum())
             except Exception:
                 pass
 
@@ -369,6 +373,7 @@ def extrair_estatisticas_metrica_decisao(run_dirs: Dict[str, Path]) -> pd.DataFr
                 "colisao_fiacao": col_f,
                 "colisao_tubulacao": col_t,
                 "colisao_gas": col_g,
+                "colisao_bueiro": col_b,
             }
         )
 
@@ -823,8 +828,14 @@ def gerar_tabela_4_latex(df_met: pd.DataFrame) -> str:
     tot_f = df_met["colisao_fiacao"].sum()
     tot_f_pct = (tot_f / tot_cov * 100.0) if tot_cov > 0 else 0.0
 
-    tot_t = df_met["colisao_tubulacao"].sum()
+    tot_t = df_met["colisao_tubulacao"].sum() if "colisao_tubulacao" in df_met.columns else 0
     tot_t_pct = (tot_t / tot_cov * 100.0) if tot_cov > 0 else 0.0
+
+    tot_g = df_met["colisao_gas"].sum() if "colisao_gas" in df_met.columns else 0
+    tot_g_pct = (tot_g / tot_cov * 100.0) if tot_cov > 0 else 0.0
+
+    tot_b = df_met["colisao_bueiro"].sum() if "colisao_bueiro" in df_met.columns else 0
+    tot_b_pct = (tot_b / tot_cov * 100.0) if tot_cov > 0 else 0.0
 
     lines = [
         r"\begin{table}[htbp]",
@@ -871,7 +882,7 @@ def gerar_tabela_4_latex(df_met: pd.DataFrame) -> str:
     # Colisão com Poste
     r_post = [
         f"{formatar_numero_br(data[m]['colisao_poste'], 0)} ({formatar_numero_br(data[m]['colisao_poste'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
-        if m in data and data[m]["covas_dbscan"] > 0
+        if m in data and data[m]["covas_dbscan"] > 0 and "colisao_poste" in data[m]
         else "—"
         for m in muns
     ]
@@ -882,7 +893,7 @@ def gerar_tabela_4_latex(df_met: pd.DataFrame) -> str:
     # Colisão com Fiação
     r_fiac = [
         f"{formatar_numero_br(data[m]['colisao_fiacao'], 0)} ({formatar_numero_br(data[m]['colisao_fiacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
-        if m in data and data[m]["covas_dbscan"] > 0
+        if m in data and data[m]["covas_dbscan"] > 0 and "colisao_fiacao" in data[m]
         else "—"
         for m in muns
     ]
@@ -893,12 +904,34 @@ def gerar_tabela_4_latex(df_met: pd.DataFrame) -> str:
     # Colisão com Tubulação
     r_tubo = [
         f"{formatar_numero_br(data[m]['colisao_tubulacao'], 0)} ({formatar_numero_br(data[m]['colisao_tubulacao'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
-        if m in data and data[m]["covas_dbscan"] > 0
+        if m in data and data[m]["covas_dbscan"] > 0 and "colisao_tubulacao" in data[m]
         else "—"
         for m in muns
     ]
     lines.append(
-        f"        Colisão com Tubulação ($D_t < 1,0$m)    & {r_tubo[0]:<20} & {r_tubo[1]:<22} & {r_tubo[2]:<21} & {r_tubo[3]:<22} & \\textbf{{{formatar_numero_br(tot_t, 0)} ({formatar_numero_br(tot_t_pct, 1)}\\%)}}  \\\\ \\hline"
+        f"        Colisão com Tubulação ($D_t < 1,0$m)    & {r_tubo[0]:<20} & {r_tubo[1]:<22} & {r_tubo[2]:<21} & {r_tubo[3]:<22} & \\textbf{{{formatar_numero_br(tot_t, 0)} ({formatar_numero_br(tot_t_pct, 1)}\\%)}}  \\\\"
+    )
+
+    # Colisão com Gás Subterrâneo
+    r_gas = [
+        f"{formatar_numero_br(data[m]['colisao_gas'], 0)} ({formatar_numero_br(data[m]['colisao_gas'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
+        if m in data and data[m]["covas_dbscan"] > 0 and "colisao_gas" in data[m]
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Colisão com Gás Subterrâneo ($D_g < 3,0$m) & {r_gas[0]:<20} & {r_gas[1]:<22} & {r_gas[2]:<21} & {r_gas[3]:<22} & \\textbf{{{formatar_numero_br(tot_g, 0)} ({formatar_numero_br(tot_g_pct, 1)}\\%)}}  \\\\"
+    )
+
+    # Colisão com Bueiro
+    r_bueiro = [
+        f"{formatar_numero_br(data[m]['colisao_bueiro'], 0)} ({formatar_numero_br(data[m]['colisao_bueiro'] / data[m]['covas_dbscan'] * 100.0, 1)}\\%)"
+        if m in data and data[m]["covas_dbscan"] > 0 and "colisao_bueiro" in data[m]
+        else "—"
+        for m in muns
+    ]
+    lines.append(
+        f"        Colisão com Bueiro ($D_b < 5,0$m)       & {r_bueiro[0]:<20} & {r_bueiro[1]:<22} & {r_bueiro[2]:<21} & {r_bueiro[3]:<22} & \\textbf{{{formatar_numero_br(tot_b, 0)} ({formatar_numero_br(tot_b_pct, 1)}\\%)}}  \\\\ \\hline"
     )
 
     lines.extend(
