@@ -1,7 +1,10 @@
 import pytest
+import numpy as np
 from src.metrics.spatial_metric import (
     normalize_linear,
+    normalize_linear_vectorized,
     calculate_spatial_metric_value,
+    calculate_spatial_metric_optimized,
 )
 from src.config import (
     LIMIAR_MIN_CALCADA,
@@ -47,3 +50,27 @@ def test_spatial_metric_narrow_sidewalk_returns_zero():
         collisions=[1, 1, 1],
     )
     assert score == 0.0
+
+
+def test_normalize_linear_vectorized():
+    vals = np.array([1.0, 1.5, 2.0, 2.5, 4.0])
+    norm = normalize_linear_vectorized(vals, LIMIAR_MIN_CALCADA, LIMIAR_IDEAL_CALCADA)
+    expected = np.array([0.0, 0.0, 0.5, 1.0, 1.0])
+    assert np.allclose(norm, expected, atol=1e-4)
+
+
+def test_spatial_metric_optimized_vectorized():
+    l_c = np.array([3.0, 2.0, 1.2])
+    d_p = np.array([6.0, 3.25, 6.0])
+    d_re = np.array([4.0, 2.25, 4.0])
+
+    scores = calculate_spatial_metric_optimized(l_c, d_p, d_re)
+    expected = np.array([100.0, 50.0, 0.0])
+    assert np.allclose(scores, expected, atol=1e-2)
+
+    # Com colisões (matriz 2D)
+    collisions = np.array([[1, 1, 1], [0, 1, 1], [1, 1, 1]])
+    scores_col = calculate_spatial_metric_optimized(l_c, d_p, d_re, collisions=collisions)
+    assert scores_col[0] == 100.0
+    assert scores_col[1] == 0.0  # colisão zerou
+    assert scores_col[2] == 0.0  # calçada estreita zerou

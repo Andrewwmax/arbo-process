@@ -94,6 +94,7 @@ from src.analysis.sidewalk_statistics import (
 )
 from src.metrics.spatial_metric import (
     calculate_spatial_metric_value,
+    calculate_spatial_metric_optimized,
     compute_nearest_distance,
     compute_nearest_distance_optimized,
     save_spatial_metric_artifact,
@@ -566,19 +567,16 @@ def run_pipeline(
     vagos_gdf["d_p"] = d_p_vals
     vagos_gdf["d_re"] = d_re_vals
 
-    logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100)...")
-    vagos_gdf["me_p"] = [
-        calculate_spatial_metric_value(
-            l_c=row["largura_calcada_m"],
-            d_p=row["d_p"],
-            d_re=row["d_re"],
-            collisions=[1, 1, 1],
-            w1=weight_sidewalk,
-            w2=weight_post,
-            w3=weight_powerline,
-        )
-        for _, row in vagos_gdf.iterrows()
-    ]
+    logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100) de forma vetorizada...")
+    vagos_gdf["me_p"] = calculate_spatial_metric_optimized(
+        l_c=vagos_gdf["largura_calcada_m"].to_numpy(),
+        d_p=vagos_gdf["d_p"].to_numpy(),
+        d_re=vagos_gdf["d_re"].to_numpy(),
+        collisions=None,
+        w1=weight_sidewalk,
+        w2=weight_post,
+        w3=weight_powerline,
+    )
 
     art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 3 Concluída] Artefato físico: {art_metric}")

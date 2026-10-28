@@ -5,7 +5,7 @@ Implementa a fórmula matemática contínua da Etapa 3:
 ME_p = (w_1 * Norm(L_c) + w_2 * Norm(D_p) + w_3 * Norm(D_re)) * prod(C_i) * 100
 """
 
-from typing import List, Optional
+from typing import List, Optional, Union, Any
 from pathlib import Path
 import geopandas as gpd
 import numpy as np
@@ -44,6 +44,23 @@ def normalize_linear(value: float, min_threshold: float, ideal_threshold: float)
     return (value - min_threshold) / (ideal_threshold - min_threshold)
 
 
+def normalize_linear_vectorized(
+    values: Any,
+    min_threshold: float,
+    ideal_threshold: float,
+) -> np.ndarray:
+    """
+    Realiza a normalização linear vetorizada de um array/série de parâmetros entre 0.0 e 1.0.
+    - Se value <= min_threshold -> 0.0
+    - Se value >= ideal_threshold -> 1.0
+    """
+    arr = np.asarray(values, dtype=float)
+    if ideal_threshold == min_threshold:
+        return np.where(arr >= ideal_threshold, 1.0, 0.0)
+    normalized = (arr - min_threshold) / (ideal_threshold - min_threshold)
+    return np.clip(normalized, 0.0, 1.0)
+
+
 def calculate_spatial_metric_value(
     l_c: float,
     d_p: float,
@@ -79,6 +96,54 @@ def calculate_spatial_metric_value(
     
     final_score = round(weighted_score * 100.0, 2)
     return final_score
+
+
+def calculate_spatial_metric_optimized(
+    l_c: Any,
+    d_p: Any,
+    d_re: Any,
+    collisions: Optional[Any] = None,
+    w1: float = WEIGHT_SIDEWALK_WIDTH,
+    w2: float = WEIGHT_POST_DISTANCE,
+    w3: float = WEIGHT_POWERLINE_DIST,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
+    limiar_min_calcada: float = LIMIAR_MIN_CALCADA,
+    limiar_ideal_calcada: float = LIMIAR_IDEAL_CALCADA,
+    limiar_min_poste: float = LIMIAR_MIN_POSTE,
+    limiar_ideal_poste: float = LIMIAR_IDEAL_POSTE,
+    limiar_min_fiacao: float = LIMIAR_MIN_FIACAO,
+    limiar_ideal_fiacao: float = LIMIAR_IDEAL_FIACAO,
+) -> np.ndarray:
+    """
+    Calcula de forma vetorizada (NumPy) a nota da Métrica Espacial (ME_p 0 a 100)
+    para um conjunto de centroides de cova, eliminando loops iterrows() (M2).
+    """
+    validate_weights(w1=w1, w2=w2, w3=w3)
+
+    l_c_arr = np.asarray(l_c, dtype=float)
+    d_p_arr = np.asarray(d_p, dtype=float)
+    d_re_arr = np.asarray(d_re, dtype=float)
+
+    norm_lc = normalize_linear_vectorized(l_c_arr, limiar_min_calcada, limiar_ideal_calcada)
+    norm_dp = normalize_linear_vectorized(d_p_arr, limiar_min_poste, limiar_ideal_poste)
+    norm_dre = normalize_linear_vectorized(d_re_arr, limiar_min_fiacao, limiar_ideal_fiacao)
+
+    weighted = w1 * norm_lc + w2 * norm_dp + w3 * norm_dre
+    score = weighted * 100.0
+
+    # Aplica operador de colisão se fornecido
+    if collisions is not None:
+        col_arr = np.asarray(collisions)
+        if col_arr.ndim == 2:
+            has_collision = np.any(col_arr == 0, axis=1)
+            score = np.where(has_collision, 0.0, score)
+        elif col_arr.ndim == 1:
+            score = np.where(col_arr == 0, 0.0, score)
+
+    # Regra de Acessibilidade: Calçada < MIN_SIDEWALK_WIDTH recebe ME_p = 0.0 (B5)
+    score = np.where(l_c_arr < min_sidewalk_width, 0.0, score)
+
+    return np.round(score, 2)
 
 
 def compute_nearest_distance(points_gdf: gpd.GeoDataFrame, target_gdf: gpd.GeoDataFrame) -> np.ndarray:
