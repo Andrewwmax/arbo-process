@@ -170,15 +170,3 @@ def get_app_logger(name: str = "arbo_process", log_file: str = "src/logs/info.lo
     ).get_logger()
 
     return logger
-#     """
-#     Retorna uma instância singleton do logger configurado para a aplicação.
-#     """
-#     global _GLOBAL_LOGGER
-#     if _GLOBAL_LOGGER is None:
-#         _GLOBAL_LOGGER = LoggerManager(
-#             name=name,
-#             level=logging.INFO,
-#             log_file=log_file,
-#             console=True,
-#         ).get_logger()
-#     return _GLOBAL_LOGGER
