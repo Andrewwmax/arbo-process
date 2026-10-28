@@ -36,7 +36,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.06 (b033780) Teste automático de deriva `config.py` × `.env.example`; completar chaves ausentes (M11)
 - [x] 2.07 (19f58aa) Integrar `schema_validator`: guarda de CRS métrico + `sanitize_geometries` + `validate_required_columns` (C2, A2)
 - [x] 2.08 (612ecf5) Distância real ponto-geometria: `compute_nearest_distance_optimized` (STRtree), antiga mantida, nova chamada (C1)
-- [ ] 2.09 ME_p vetorizada: `calculate_spatial_metric_optimized` + `normalize_linear` vetorizado, escalar mantida (M2)
+- [x] 2.09 (86cb5d8) ME_p vetorizada: `calculate_spatial_metric_optimized` + `normalize_linear` vetorizado, escalar mantida (M2)
 - [ ] 2.10 Extração de centroides vetorizada: `extract_vacant_centroids_optimized`, antiga mantida (M1)
 - [ ] 2.11 Sentinelas `9999.0`/`99.0` → `np.inf`/`NaN` com tratamento explícito e log de descartes por largura (M3)
 - [ ] 2.12 Tratamento de erros de leitura de camadas: exceções específicas, log, registro das camadas usadas (A1)
