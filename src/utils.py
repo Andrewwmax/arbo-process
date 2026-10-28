@@ -2,10 +2,7 @@ import re
 from pathlib import Path
 from typing import Optional, List
 
-try:
-    from src.config import EXCLUDE_KEYWORDS, LOCATION_PREFIX_MAP
-except ImportError:
-    from config import EXCLUDE_KEYWORDS, LOCATION_PREFIX_MAP
+from src.config import EXCLUDE_KEYWORDS, LOCATION_PREFIX_MAP
 
 
 def find_first_file(directory: Path, pattern: str) -> Optional[Path]:

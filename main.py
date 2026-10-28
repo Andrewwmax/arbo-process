@@ -19,10 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 
-try:
-    from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
-except ImportError:
-    from utils import find_first_file, find_matching_file, find_base_multispectral_raster
+from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
 from src.indices import calculate_index_from_fused_raster
 from src.config import (
     DEFAULT_BAND_RED,
