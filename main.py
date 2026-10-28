@@ -122,6 +122,26 @@ from src.validation.schema_validator import (
     sanitize_geometries,
     validate_required_columns,
 )
+from src.columns import (
+    COL_LARGURA_CALCADA,
+    COL_D_P,
+    COL_D_RE,
+    COL_ME_P,
+    COL_D_TUBULACAO,
+    COL_D_BUEIRO,
+    COL_FIACAO_PRESENTE,
+    COL_TUBULACAO_PROXIMA,
+    COL_BUEIRO_PROXIMO,
+    STAGE2_REQUIRED_OUTPUT_COLUMNS,
+    STAGE3_REQUIRED_INPUT_COLUMNS,
+    STAGE3_REQUIRED_OUTPUT_COLUMNS,
+    STAGE4_REQUIRED_INPUT_COLUMNS,
+    STAGE4_REQUIRED_OUTPUT_COLUMNS,
+    STAGE5_REQUIRED_INPUT_COLUMNS,
+    STAGE5_REQUIRED_OUTPUT_COLUMNS,
+    SPECIES_DF_MINIMUM_COLUMNS,
+    validate_stage_columns,
+)
 
 try:
     from pyogrio.errors import DataSourceError
@@ -516,6 +536,7 @@ def run_pipeline(
     logger.info(f"Etapa 2: Aplicando agrupamento por densidade DBSCAN e supressão de vizinhança (raio de {dbscan_radius}m)...")
     vagos_clustered = cluster_vacant_centroids(vagos_gdf, eps=dbscan_radius, min_samples=1)
     vagos_gdf = consolidate_cluster_representatives(vagos_clustered, min_distance=dbscan_radius)
+    validate_stage_columns(vagos_gdf, STAGE2_REQUIRED_OUTPUT_COLUMNS, "Etapa 2 - Pixels Vagos")
 
     art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 2 Concluída] Artefato físico de centroides consolidados: {art_vagos}")
@@ -598,6 +619,7 @@ def run_pipeline(
     # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura
     # -------------------------------------------------------------------------
     logger.info("Etapa 3: Carregando camadas de infraestrutura cinza e medindo distâncias euclidianas...")
+    validate_stage_columns(vagos_gdf, STAGE3_REQUIRED_INPUT_COLUMNS, "Etapa 3 - Entrada Métrica")
     
     # Carregamento seguro com captura de exceções específicas e validação de CRS (A1, M5)
     postes_gdf = load_layer_safely(paths.get("postes_gpkg"), "postes")
@@ -611,8 +633,8 @@ def run_pipeline(
     d_p_vals = compute_nearest_distance_optimized(vagos_gdf, postes_gdf)
     d_re_vals = compute_nearest_distance_optimized(vagos_gdf, fiacao_gdf)
 
-    vagos_gdf["d_p"] = d_p_vals
-    vagos_gdf["d_re"] = d_re_vals
+    vagos_gdf[COL_D_P] = d_p_vals
+    vagos_gdf[COL_D_RE] = d_re_vals
 
     # Cálculo contínuo da Métrica Espacial (ME_p: 0 a 100):
     # Ponderação linear das três restrições urbanas normalizadas [0.0, 1.0]:
@@ -620,15 +642,16 @@ def run_pipeline(
     # - Distância a postes (w2 = weight_post, padrão 0.30): favorece afastamento de luminárias
     # - Distância à fiação (w3 = weight_powerline, padrão 0.30): favorece afastamento de condutores
     logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100) de forma vetorizada...")
-    vagos_gdf["me_p"] = calculate_spatial_metric_optimized(
-        l_c=vagos_gdf["largura_calcada_m"].to_numpy(),
-        d_p=vagos_gdf["d_p"].to_numpy(),
-        d_re=vagos_gdf["d_re"].to_numpy(),
+    vagos_gdf[COL_ME_P] = calculate_spatial_metric_optimized(
+        l_c=vagos_gdf[COL_LARGURA_CALCADA].to_numpy(),
+        d_p=vagos_gdf[COL_D_P].to_numpy(),
+        d_re=vagos_gdf[COL_D_RE].to_numpy(),
         collisions=None,
         w1=weight_sidewalk,
         w2=weight_post,
         w3=weight_powerline,
     )
+    validate_stage_columns(vagos_gdf, STAGE3_REQUIRED_OUTPUT_COLUMNS, "Etapa 3 - Saída Métrica")
 
     art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
     logger.info(f"[Etapa 3 Concluída] Artefato físico: {art_metric}")
@@ -637,6 +660,7 @@ def run_pipeline(
     # Etapa 4: Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
     # -------------------------------------------------------------------------
     logger.info("Etapa 4: Gerando buffers de exclusão rígida e aplicando a Matriz de Decisão...")
+    validate_stage_columns(vagos_gdf, STAGE4_REQUIRED_INPUT_COLUMNS, "Etapa 4 - Entrada Matriz")
     
     buffers_dict = {}
     infra_lines_list = []
@@ -732,11 +756,12 @@ def run_pipeline(
     # - bueiro_proximo: d_bueiro < BUFFER_BUEIRO_M (1.5m) evita caducifólias para mitigar entupimento
     all_pipes = [g for g in [agua_gdf, esgoto_gdf, gas_gdf] if g is not None and not g.empty]
     tubulacao_geom_gdf = pd.concat(all_pipes, ignore_index=True) if all_pipes else None
-    evaluated_gdf["d_tubulacao"] = compute_nearest_distance_optimized(evaluated_gdf, tubulacao_geom_gdf)
-    evaluated_gdf["d_bueiro"] = compute_nearest_distance_optimized(evaluated_gdf, bueiro_gdf)
-    evaluated_gdf["fiacao_presente"] = evaluated_gdf["d_re"] <= RAIO_PRESENCA_FIACAO_M
-    evaluated_gdf["tubulacao_proxima"] = evaluated_gdf["d_tubulacao"] < DIST_MIN_TUBULACAO_RAIZ_M
-    evaluated_gdf["bueiro_proximo"] = evaluated_gdf["d_bueiro"] < BUFFER_BUEIRO_M
+    evaluated_gdf[COL_D_TUBULACAO] = compute_nearest_distance_optimized(evaluated_gdf, tubulacao_geom_gdf)
+    evaluated_gdf[COL_D_BUEIRO] = compute_nearest_distance_optimized(evaluated_gdf, bueiro_gdf)
+    evaluated_gdf[COL_FIACAO_PRESENTE] = evaluated_gdf[COL_D_RE] <= RAIO_PRESENCA_FIACAO_M
+    evaluated_gdf[COL_TUBULACAO_PROXIMA] = evaluated_gdf[COL_D_TUBULACAO] < DIST_MIN_TUBULACAO_RAIZ_M
+    evaluated_gdf[COL_BUEIRO_PROXIMO] = evaluated_gdf[COL_D_BUEIRO] < BUFFER_BUEIRO_M
+    validate_stage_columns(evaluated_gdf, STAGE4_REQUIRED_OUTPUT_COLUMNS, "Etapa 4 - Saída Matriz")
 
     art_matriz = save_decision_matrix_artifact(
         centroids_gdf=evaluated_gdf,
@@ -752,7 +777,11 @@ def run_pipeline(
     # Etapa 5: Seleção Botânica Automatizada por Município e Ranqueamento
     # -------------------------------------------------------------------------
     logger.info("Etapa 5: Selecionando a Espécie Ideal nativa regional para cada cova viável...")
+    validate_stage_columns(evaluated_gdf, STAGE5_REQUIRED_INPUT_COLUMNS, "Etapa 5 - Entrada Espécies")
+    if df_species is not None and not df_species.empty:
+        validate_stage_columns(df_species, SPECIES_DF_MINIMUM_COLUMNS, "Etapa 5 - Base de Espécies")
     final_gdf = select_best_species_for_centroids(evaluated_gdf, df_species)
+    validate_stage_columns(final_gdf, STAGE5_REQUIRED_OUTPUT_COLUMNS, "Etapa 5 - Saída Espécies")
     art_especies = save_species_selection_artifact(final_gdf, municipio_slug, spectral_index=spec_idx)
     aptas_count = int((final_gdf["qtd_especies_aptas"] > 0).sum())
     top_dist = dict(final_gdf["especie_recomendada"].dropna().value_counts().head(5))

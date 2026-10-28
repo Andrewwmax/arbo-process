@@ -5,9 +5,10 @@ Fornece funções para validação de CRS, correção topológica de geometrias 
 checagem de colunas obrigatórias com tratamento de erros descritivo.
 """
 
-from typing import List, Optional
 import geopandas as gpd
+import pandas as pd
 from shapely.validation import make_valid
+
 from src.config import DEFAULT_CRS
 from src.logs.the_logger import get_app_logger
 
@@ -16,10 +17,10 @@ logger = get_app_logger()
 
 def validate_crs(gdf: gpd.GeoDataFrame, expected_crs: str = DEFAULT_CRS) -> bool:
     """
-    Valida se o GeoDataFrame possui o CRS (Sistema de Referência de Coordenadas) esperado e projetado.
+    Valida se o GeoDataFrame possui CRS esperado e projetado.
     
     Raises:
-        ValueError: Se o CRS estiver indefinido, for incorreto ou não for projetado (métrico).
+        ValueError: Se o CRS estiver indefinido, incorreto ou não for projetado.
     """
     if gdf is None:
         raise ValueError("GeoDataFrame é nulo.")
@@ -29,22 +30,29 @@ def validate_crs(gdf: gpd.GeoDataFrame, expected_crs: str = DEFAULT_CRS) -> bool
     crs_str = gdf.crs.to_string()
     expected_epsg = int(expected_crs.split(":")[-1]) if ":" in expected_crs else None
     current_epsg = gdf.crs.to_epsg()
-    if crs_str.upper() != expected_crs.upper() and (expected_epsg is None or current_epsg != expected_epsg):
+    if crs_str.upper() != expected_crs.upper() and (
+        expected_epsg is None or current_epsg != expected_epsg
+    ):
         raise ValueError(
-            f"CRS incorreto no dataset vetorial. Esperado: '{expected_crs}', Encontrado: '{crs_str}'."
+            f"CRS incorreto no dataset vetorial. Esperado: '{expected_crs}', "
+            f"Encontrado: '{crs_str}'."
         )
     
     if not gdf.crs.is_projected:
         raise ValueError(
-            f"CRS não métrico/projetado detectado: '{gdf.crs}'. Operações métricas exigem projeção plana (ex: UTM)."
+            f"CRS não métrico/projetado detectado: '{gdf.crs}'. "
+            "Operações métricas exigem projeção plana (ex: UTM)."
         )
     
     return True
 
 
-def ensure_metric_crs(gdf: gpd.GeoDataFrame, expected_crs: str = DEFAULT_CRS) -> gpd.GeoDataFrame:
+def ensure_metric_crs(
+    gdf: gpd.GeoDataFrame,
+    expected_crs: str = DEFAULT_CRS,
+) -> gpd.GeoDataFrame:
     """
-    Garante que o GeoDataFrame possui CRS métrico projetado e o reprojeta para expected_crs se necessário.
+    Garante CRS métrico projetado, reprojetando para expected_crs se necessário.
     
     Raises:
         ValueError: Se o CRS for indefinido ou se o CRS final não for métrico/projetado.
@@ -65,12 +73,15 @@ def ensure_metric_crs(gdf: gpd.GeoDataFrame, expected_crs: str = DEFAULT_CRS) ->
         needs_reproject = True
         
     if needs_reproject:
-        logger.debug(f"[schema_validator] Reprojetando camada de '{gdf.crs}' para '{expected_crs}'.")
+        logger.debug(
+            f"[schema_validator] Reprojetando de '{gdf.crs}' para '{expected_crs}'."
+        )
         gdf = gdf.to_crs(expected_crs)
         
     if not gdf.crs.is_projected:
         raise ValueError(
-            f"CRS resultante não é métrico/projetado: '{gdf.crs}'. Operações espaciais exigem CRS métrico (ex: UTM)."
+            f"CRS resultante não é métrico/projetado: '{gdf.crs}'. "
+            "Operações espaciais exigem CRS métrico (ex: UTM)."
         )
         
     return gdf
@@ -89,15 +100,23 @@ def sanitize_geometries(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     invalid_mask = ~sanitized_gdf.geometry.is_valid
     if invalid_mask.any():
         num_invalid = int(invalid_mask.sum())
-        logger.debug(f"[schema_validator] Corrigindo {num_invalid} geometrias inválidas via make_valid().")
-        sanitized_gdf.loc[invalid_mask, "geometry"] = sanitized_gdf.loc[invalid_mask, "geometry"].apply(make_valid)
+        logger.debug(
+            f"[schema_validator] Corrigindo {num_invalid} geometrias via make_valid()."
+        )
+        sanitized_gdf.loc[invalid_mask, "geometry"] = (
+            sanitized_gdf.loc[invalid_mask, "geometry"].apply(make_valid)
+        )
     
-    sanitized_gdf = sanitized_gdf[~sanitized_gdf.geometry.is_empty & sanitized_gdf.geometry.notnull()]
+    valid_geoms = ~sanitized_gdf.geometry.is_empty & sanitized_gdf.geometry.notnull()
+    sanitized_gdf = sanitized_gdf[valid_geoms]
     
     return sanitized_gdf
 
 
-def validate_required_columns(gdf: gpd.GeoDataFrame, required_columns: List[str]) -> bool:
+def validate_required_columns(
+    gdf: gpd.GeoDataFrame | pd.DataFrame,
+    required_columns: list[str],
+) -> bool:
     """
     Verifica a presença de colunas obrigatórias na tabela de atributos do GeoDataFrame.
     
