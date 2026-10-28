@@ -170,7 +170,6 @@ def test_main_cli_arguments_parsing():
     assert "--custom-sidewalk-vector-path" in res.stdout
     assert "--custom-species-csv-path" in res.stdout
     assert "--max-index-threshold" in res.stdout
-    assert "--max-index-treshold" in res.stdout
     assert "--max-ndvi" in res.stdout
 
 

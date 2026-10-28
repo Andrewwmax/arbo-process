@@ -821,7 +821,6 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--max-index-threshold",
-        "--max-index-treshold",
         "--max-vegetation-threshold",
         "--max-ndvi",
         dest="max_index_threshold",
