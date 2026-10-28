@@ -154,44 +154,11 @@ except ImportError:
 logger = get_app_logger()
 
 
-def _read_vector_safely_projected(path: Union[str, Path], expected_crs: str = DEFAULT_CRS) -> gpd.GeoDataFrame:
-    """Carrega camada vetorial, sanitiza geometrias e assegura CRS métrico projetado."""
-    gdf = gpd.read_file(path)
-    return ensure_metric_crs(sanitize_geometries(gdf), expected_crs=expected_crs)
-
-
-def load_layer_safely(
-    path: Optional[Union[str, Path]],
-    layer_name: str,
-    expected_crs: str = DEFAULT_CRS,
-    required: bool = False,
-) -> Optional[gpd.GeoDataFrame]:
-    """
-    Carrega camada vetorial com captura de exceções específicas, validação de CRS e log detalhado (A1).
-    """
-    if not path or not Path(path).exists():
-        if required:
-            raise FileNotFoundError(f"Camada obrigatória '{layer_name}' não encontrada: {path}")
-        return None
-
-    try:
-        gdf = _read_vector_safely_projected(path, expected_crs=expected_crs)
-        logger.info(f"Camada '{layer_name}' carregada com sucesso ({len(gdf)} feições): {Path(path).name}")
-        return gdf
-    except (DataSourceError, FileNotFoundError, ValueError, OSError) as e:
-        msg = f"Falha ao carregar camada '{layer_name}' ({path}): {type(e).__name__} - {e}"
-        if required:
-            logger.error(msg)
-            raise
-        logger.warning(msg)
-        return None
-    except Exception as e:
-        msg = f"Erro inesperado ao carregar camada '{layer_name}' ({path}): {type(e).__name__} - {e}"
-        if required:
-            logger.error(msg)
-            raise
-        logger.warning(msg)
-        return None
+from src.infrastructure.loader import (
+    InfraLayers,
+    load_infrastructure,
+    load_layer_safely,
+)
 
 
 def resolve_municipality_data_paths(
@@ -632,17 +599,12 @@ def run_pipeline(
         logger.info("Etapa 3: Carregando camadas de infraestrutura cinza e medindo distâncias euclidianas...")
         validate_stage_columns(vagos_gdf, STAGE3_REQUIRED_INPUT_COLUMNS, "Etapa 3 - Entrada Métrica")
 
-        # Carregamento seguro com captura de exceções específicas e validação de CRS (A1, M5)
-        postes_gdf = load_layer_safely(paths.get("postes_gpkg"), "postes")
-        bt_gdf = load_layer_safely(paths.get("tensao_bt_gpkg"), "tensao_bt")
-        mt_gdf = load_layer_safely(paths.get("tensao_mt_gpkg"), "tensao_mt")
-
-        tensao_gdfs = [g for g in [bt_gdf, mt_gdf] if g is not None and not g.empty]
-        fiacao_gdf = pd.concat(tensao_gdfs, ignore_index=True) if tensao_gdfs else None
+        # Carregamento único de infraestrutura cinza urbana com validação de CRS (M4, M5)
+        infra = load_infrastructure(paths, expected_crs=DEFAULT_CRS)
 
         # Medição contínua exata de D_p e D_re ponto-geometria (C1)
-        d_p_vals = compute_nearest_distance_optimized(vagos_gdf, postes_gdf)
-        d_re_vals = compute_nearest_distance_optimized(vagos_gdf, fiacao_gdf)
+        d_p_vals = compute_nearest_distance_optimized(vagos_gdf, infra.postes)
+        d_re_vals = compute_nearest_distance_optimized(vagos_gdf, infra.fiacao)
 
         vagos_gdf[COL_D_P] = d_p_vals
         vagos_gdf[COL_D_RE] = d_re_vals
@@ -673,90 +635,23 @@ def run_pipeline(
         logger.info("Etapa 4: Gerando buffers de exclusão rígida e aplicando a Matriz de Decisão...")
         validate_stage_columns(vagos_gdf, STAGE4_REQUIRED_INPUT_COLUMNS, "Etapa 4 - Entrada Matriz")
 
-        buffers_dict = {}
-        infra_lines_list = []
-        infra_points_list = []
+        buffers_dict = infra.build_exclusion_buffers(
+            buffer_poste=buffer_poste,
+            buffer_fiacao=buffer_fiacao,
+            buffer_tubulacao=buffer_tubulacao,
+            buffer_gas=buffer_gas,
+            buffer_bueiro=buffer_bueiro,
+        )
+        infra_lines_gdf = infra.build_infra_lines(target_crs=DEFAULT_CRS)
+        infra_points_gdf = infra.build_infra_points(target_crs=DEFAULT_CRS)
 
-        if postes_gdf is not None and not postes_gdf.empty:
-            buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=buffer_poste)
-            p_gdf = postes_gdf.copy()
-            p_gdf["tipo_elemento"] = "Poste"
-            infra_points_list.append(p_gdf[["geometry", "tipo_elemento"]])
-
-        bueiro_gdf = load_layer_safely(paths.get("bueiro_gpkg"), "bueiro")
-        if bueiro_gdf is not None and not bueiro_gdf.empty:
-            buffers_dict["bueiro"] = generate_exclusion_buffers(bueiro_gdf, buffer_radius_m=buffer_bueiro)
-            b_gdf = bueiro_gdf.copy()
-            b_gdf["tipo_elemento"] = "Bueiro"
-            infra_points_list.append(b_gdf[["geometry", "tipo_elemento"]])
-            logger.info(f"Etapa 4: Rede de bueiros/drenagem incorporada com buffer de {buffer_bueiro}m.")
-
-        if bt_gdf is not None and not bt_gdf.empty:
-            bt_copy = bt_gdf.copy()
-            bt_copy["tipo_rede"] = "BT"
-            infra_lines_list.append(bt_copy[["geometry", "tipo_rede"]])
-
-        if mt_gdf is not None and not mt_gdf.empty:
-            mt_copy = mt_gdf.copy()
-            mt_copy["tipo_rede"] = "MT"
-            infra_lines_list.append(mt_copy[["geometry", "tipo_rede"]])
-
-        if fiacao_gdf is not None and not fiacao_gdf.empty:
-            buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=buffer_fiacao)
-
-        agua_gdf = load_layer_safely(paths.get("agua_gpkg"), "agua")
-        if agua_gdf is not None and not agua_gdf.empty:
-            a_copy = agua_gdf.copy()
-            a_copy["tipo_rede"] = "Agua"
-            infra_lines_list.append(a_copy[["geometry", "tipo_rede"]])
-
-        esgoto_gdf = load_layer_safely(paths.get("esgoto_gpkg"), "esgoto")
-        if esgoto_gdf is not None and not esgoto_gdf.empty:
-            e_copy = esgoto_gdf.copy()
-            e_copy["tipo_rede"] = "Esgoto"
-            infra_lines_list.append(e_copy[["geometry", "tipo_rede"]])
-
-        pipe_gdfs = [g for g in [esgoto_gdf, agua_gdf] if g is not None and not g.empty]
-        if pipe_gdfs:
-            tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
-            buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
-            logger.info(f"Etapa 4: Tubulações subterrâneas consolidadas com buffer de {buffer_tubulacao}m ({len(tubulacao_gdf)} feições).")
-
-        gas_gdf = load_layer_safely(paths.get("gas_gpkg"), "gas")
-        if gas_gdf is not None and not gas_gdf.empty:
-            buffers_dict["gas"] = generate_exclusion_buffers(gas_gdf, buffer_radius_m=buffer_gas)
-            g_copy = gas_gdf.copy()
-            g_copy["tipo_rede"] = "Gas"
-            infra_lines_list.append(g_copy[["geometry", "tipo_rede"]])
-            logger.info(f"Etapa 4: Rede de gás subterrâneo incorporada com buffer de {buffer_gas}m ({len(gas_gdf)} feições).")
-
-        camadas_usadas = {
-            "postes": len(postes_gdf) if postes_gdf is not None else 0,
-            "tensao_bt": len(bt_gdf) if bt_gdf is not None else 0,
-            "tensao_mt": len(mt_gdf) if mt_gdf is not None else 0,
-            "fiacao_total": len(fiacao_gdf) if fiacao_gdf is not None else 0,
-            "bueiro": len(bueiro_gdf) if bueiro_gdf is not None else 0,
-            "agua": len(agua_gdf) if agua_gdf is not None else 0,
-            "esgoto": len(esgoto_gdf) if esgoto_gdf is not None else 0,
-            "gas": len(gas_gdf) if gas_gdf is not None else 0,
-        }
+        camadas_usadas = infra.get_summary_counts()
         logger.info(
             f"[Inventário de Camadas Utilizadas - {municipio_slug.upper()}] "
             + " | ".join(f"{k}: {v} feições" for k, v in camadas_usadas.items())
         )
         with open(run_output_dir / "camadas_utilizadas.json", "w", encoding="utf-8") as f:
             json.dump(camadas_usadas, f, indent=2)
-
-        infra_lines_gdf = (
-            gpd.GeoDataFrame(pd.concat(infra_lines_list, ignore_index=True), crs=DEFAULT_CRS)
-            if infra_lines_list
-            else None
-        )
-        infra_points_gdf = (
-            gpd.GeoDataFrame(pd.concat(infra_points_list, ignore_index=True), crs=DEFAULT_CRS)
-            if infra_points_list
-            else None
-        )
 
         evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
 
@@ -765,10 +660,8 @@ def run_pipeline(
         # - fiacao_presente: d_re <= RAIO_PRESENCA_FIACAO_M (3.0m) impõe restrição de porte vertical (<= 5.0m)
         # - tubulacao_proxima: d_tubulacao < DIST_MIN_TUBULACAO_RAIZ_M (2.0m) exige raízes pivotantes profundas
         # - bueiro_proximo: d_bueiro < BUFFER_BUEIRO_M (1.5m) evita caducifólias para mitigar entupimento
-        all_pipes = [g for g in [agua_gdf, esgoto_gdf, gas_gdf] if g is not None and not g.empty]
-        tubulacao_geom_gdf = pd.concat(all_pipes, ignore_index=True) if all_pipes else None
-        evaluated_gdf[COL_D_TUBULACAO] = compute_nearest_distance_optimized(evaluated_gdf, tubulacao_geom_gdf)
-        evaluated_gdf[COL_D_BUEIRO] = compute_nearest_distance_optimized(evaluated_gdf, bueiro_gdf)
+        evaluated_gdf[COL_D_TUBULACAO] = compute_nearest_distance_optimized(evaluated_gdf, infra.all_pipes)
+        evaluated_gdf[COL_D_BUEIRO] = compute_nearest_distance_optimized(evaluated_gdf, infra.bueiro)
         evaluated_gdf[COL_FIACAO_PRESENTE] = evaluated_gdf[COL_D_RE] <= RAIO_PRESENCA_FIACAO_M
         evaluated_gdf[COL_TUBULACAO_PROXIMA] = evaluated_gdf[COL_D_TUBULACAO] < DIST_MIN_TUBULACAO_RAIZ_M
         evaluated_gdf[COL_BUEIRO_PROXIMO] = evaluated_gdf[COL_D_BUEIRO] < BUFFER_BUEIRO_M
