@@ -38,7 +38,7 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 - [x] 2.08 (612ecf5) Distância real ponto-geometria: `compute_nearest_distance_optimized` (STRtree), antiga mantida, nova chamada (C1)
 - [x] 2.09 (86cb5d8) ME_p vetorizada: `calculate_spatial_metric_optimized` + `normalize_linear` vetorizado, escalar mantida (M2)
 - [x] 2.10 (9aa570b) Extração de centroides vetorizada: `extract_vacant_centroids_optimized`, antiga mantida (M1)
-- [ ] 2.11 Sentinelas `9999.0`/`99.0` → `np.inf`/`NaN` com tratamento explícito e log de descartes por largura (M3)
+- [x] 2.11 (d4f210e) Sentinelas `9999.0`/`99.0` → `np.inf`/`NaN` com tratamento explícito e log de descartes por largura (M3)
 - [ ] 2.12 Tratamento de erros de leitura de camadas: exceções específicas, log, registro das camadas usadas (A1)
 - [ ] 2.13 Recorte raster: falha explícita ou fallback com warning e causa (A2)
 - [ ] 2.14 Semente fixa para amostragem em `map_scale.py` (B11)
