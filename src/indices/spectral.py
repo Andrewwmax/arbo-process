@@ -58,7 +58,7 @@ class NDVI(Indice):
 class SAVI(Indice):
     """Soil-Adjusted Vegetation Index (Huete, 1988) com L padrão = 0.5."""
 
-    def __init__(self, l_factor: float = 0.5):
+    def __init__(self, l_factor: float = 0.5) -> None:
         self.l_factor = l_factor
 
     def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
@@ -106,7 +106,7 @@ class NDVIIndex:
     name: str = "NDVI"
     full_name: str = "Normalized Difference Vegetation Index"
 
-    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs: object) -> np.ndarray:
         nir_f = nir.astype(np.float64)
         red_f = red.astype(np.float64)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -126,10 +126,10 @@ class SAVIIndex:
     name: str = "SAVI"
     full_name: str = "Soil-Adjusted Vegetation Index"
 
-    def __init__(self, l_factor: float = 0.5):
+    def __init__(self, l_factor: float = 0.5) -> None:
         self.l_factor = float(l_factor)
 
-    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs: object) -> np.ndarray:
         l = kwargs.get("l_factor", self.l_factor)
         nir_f = nir.astype(np.float64)
         red_f = red.astype(np.float64)
@@ -150,10 +150,10 @@ class OSAVIIndex:
     name: str = "OSAVI"
     full_name: str = "Optimized Soil-Adjusted Vegetation Index"
 
-    def __init__(self, factor: float = 0.16):
+    def __init__(self, factor: float = 0.16) -> None:
         self.factor = float(factor)
 
-    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs: object) -> np.ndarray:
         factor = kwargs.get("factor", self.factor)
         nir_f = nir.astype(np.float64)
         red_f = red.astype(np.float64)
@@ -174,7 +174,7 @@ class MSAVIIndex:
     name: str = "MSAVI"
     full_name: str = "Modified Soil-Adjusted Vegetation Index 2"
 
-    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs: object) -> np.ndarray:
         nir_f = nir.astype(np.float64)
         red_f = red.astype(np.float64)
         with np.errstate(divide="ignore", invalid="ignore"):

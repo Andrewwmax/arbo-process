@@ -5,10 +5,10 @@ Centraliza todas as configurações visuais, paletas de cores, parâmetros de pl
 DPI, tamanhos de marcadores, zorders e layout de mapas exportados em PNG, PDF e SVG.
 """
 
-from typing import Dict, Any, List
+from typing import Dict, List
 
 # Configurações de Renderização Geral e Layout
-MAP_RENDER_CONFIG: Dict[str, Any] = {
+MAP_RENDER_CONFIG: Dict[str, object] = {
     "dpi": 300,
     "figsize": (10, 10),
     "bg_color": "#ffffff",
@@ -43,7 +43,7 @@ ZORDER: Dict[str, int] = {
 }
 
 # Moldura Cartográfica (Neatline)
-NEATLINE_CONFIG: Dict[str, Any] = {
+NEATLINE_CONFIG: Dict[str, object] = {
     "color": "#111111",
     "linewidth": 1.0,
 }
@@ -86,7 +86,7 @@ INFRASTRUCTURE_COLORS: Dict[str, str] = {
 }
 
 # Estilos de Camadas Vetoriais e Infraestrutura Cinza
-VECTOR_STYLES: Dict[str, Dict[str, Any]] = {
+VECTOR_STYLES: Dict[str, Dict[str, object]] = {
     "bairro_boundary": {
         "color": "#444444",
         "edgecolor": "#444444",
@@ -141,7 +141,7 @@ VECTOR_STYLES: Dict[str, Dict[str, Any]] = {
 }
 
 # Estilos Detalhados para Plotagem Multicamada de Restrições (Etapa 4)
-INFRASTRUCTURE_STYLES: Dict[str, Dict[str, Any]] = {
+INFRASTRUCTURE_STYLES: Dict[str, Dict[str, object]] = {
     "poste": {
         "color": INFRASTRUCTURE_COLORS["poste"],
         "markersize": 16,
@@ -294,7 +294,7 @@ INFRASTRUCTURE_STYLES: Dict[str, Dict[str, Any]] = {
 }
 
 # Estilo dos Minimapas de Contexto (Estado ES e Município)
-INSET_MAP_CONFIG: Dict[str, Any] = {
+INSET_MAP_CONFIG: Dict[str, object] = {
     "state_bg_color": "#eceff1",
     "state_edge_color": "#b0bec5",
     "municipality_bg_color": "#cfd8dc",

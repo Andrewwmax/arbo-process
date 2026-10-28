@@ -99,7 +99,7 @@ class VegetationIndicesPipeline:
         normalization_method: NormalizationMethod | str = NormalizationMethod.THEORETICAL,
         indices: Sequence[str] | None = None,
         dpi: int = 300,
-    ):
+    ) -> None:
         self.red_band = red_band
         self.nir_band = nir_band
         self.normalization_method = NormalizationMethod(normalization_method)

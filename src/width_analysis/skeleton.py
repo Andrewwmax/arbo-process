@@ -2,10 +2,11 @@
 Módulo skeleton.py: Extração e simplificação do eixo central (Skeleton / Medial Axis).
 """
 
-from typing import Union, Any
+from typing import Union, Optional
 import numpy as np
 from scipy.spatial import Voronoi
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge, unary_union
 from src.config import EXTRA_SIMPLIFY_TOLERANCE
 from src.logs.the_logger import get_app_logger
@@ -14,7 +15,7 @@ from src.width_analysis.utils import MINIMUM_BRANCH_LENGTH
 logger = get_app_logger()
 
 
-def safe_linemerge(geom: Any) -> Union[LineString, MultiLineString]:
+def safe_linemerge(geom: Optional[BaseGeometry]) -> Union[LineString, MultiLineString]:
     """
     Executa linemerge de forma segura, evitando erros de tipo do Shapely 2.0+
     quando a geometria já é um LineString simples ou contém coleções mistas.

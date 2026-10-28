@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -47,7 +48,7 @@ class LoggerManager:
         max_bytes: int = 5 * 1024 * 1024,
         backup_count: int = 5,
         when: str = "midnight",
-    ):
+    ) -> None:
         self.name = name
         self.level = level
         self.log_file = log_file
@@ -66,12 +67,12 @@ class LoggerManager:
 
         self._configure_handlers()
 
-    def _add_custom_levels(self):
-        def add_level(level_name: str, level_num: int):
+    def _add_custom_levels(self) -> None:
+        def add_level(level_name: str, level_num: int) -> None:
             if hasattr(logging, level_name):
                 return
 
-            def log_for_level(self, message, *args, **kwargs):
+            def log_for_level(self: logging.Logger, message: str, *args: object, **kwargs: object) -> None:
                 if self.isEnabledFor(level_num):
                     self._log(level_num, message, args, **kwargs)
 
@@ -82,7 +83,7 @@ class LoggerManager:
         add_level("TRACE", self.TRACE)
         add_level("RUNTIME", self.RUNTIME)
 
-    def _configure_handlers(self):
+    def _configure_handlers(self) -> None:
         self.logger.handlers.clear()
 
         formatter = self._build_file_formatter()
@@ -115,7 +116,7 @@ class LoggerManager:
             console_handler.setFormatter(self.ColorFormatter())
             self.logger.addHandler(console_handler)
 
-    def _build_file_formatter(self):
+    def _build_file_formatter(self) -> logging.Formatter:
         fmt = "%(asctime)s - %(name)s - %(levelname)8s - [%(filename)s:%(lineno)d] - %(message)s"
 
         formatter = logging.Formatter(
@@ -123,7 +124,7 @@ class LoggerManager:
             datefmt="%Y-%m-%d %H:%M:%S",
         )
 
-        def timetz(*args):
+        def timetz(*args: object) -> time.struct_time:
             tz = ZoneInfo(self.timezone)
             return datetime.now(tz).timetuple()
 
@@ -144,7 +145,7 @@ class LoggerManager:
 
         FORMAT = "%(name)s - %(levelname)8s - [%(filename)s:%(lineno)d] - %(message)s"
 
-        def format(self, record):
+        def format(self, record: logging.LogRecord) -> str:
             color = self.COLORS.get(record.levelno, "\x1b[32m")
             log_fmt = color + self.FORMAT + self.RESET
             formatter = logging.Formatter(log_fmt)

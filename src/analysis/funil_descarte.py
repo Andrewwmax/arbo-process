@@ -11,7 +11,7 @@ Rastreia a perda e seleção de candidatos ao longo das etapas do pipeline:
 """
 
 from pathlib import Path
-from typing import Dict, Optional, Any, List
+from typing import Dict, Optional, List
 import pandas as pd
 import geopandas as gpd
 
@@ -34,7 +34,7 @@ def calculate_funnel_statistics(
     lc_min = counts.get("lc_min", len(evaluated_gdf))
     total_covas = len(evaluated_gdf)
 
-    records: List[Dict[str, Any]] = [
+    records: List[Dict[str, object]] = [
         {
             "etapa": "pixels_vagos_raster",
             "categoria": "deteccao_inicial",

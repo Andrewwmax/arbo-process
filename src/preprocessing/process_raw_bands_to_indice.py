@@ -69,7 +69,7 @@ class NDVI(Indice):
 class SAVI(Indice):
     """Soil-Adjusted Vegetation Index (Huete, 1988) com L padrão = 0.5."""
 
-    def __init__(self, l_factor: float = 0.5):
+    def __init__(self, l_factor: float = 0.5) -> None:
         self.l_factor = l_factor
 
     def calcular(self, red: np.ndarray, nir: np.ndarray) -> np.ndarray:
@@ -146,7 +146,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main():
+def main() -> None:
     args = parse_args()
 
     logger.info("Iniciando processo de cálculo de índice de vegetação.")

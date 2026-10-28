@@ -10,7 +10,7 @@ da análise geométrica (width_analysis), discriminando:
 
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import Optional, Union, Any, Dict
+from typing import Optional, Union, Dict
 import geopandas as gpd
 
 from src.config import (
@@ -76,7 +76,7 @@ class SidewalkStatsResult:
     def less_than_1m_pct(self) -> float:
         return self.less_than_real_pct
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> Dict[str, object]:
         """Converte a dataclass em dicionário serializável."""
         d = asdict(self)
         d["less_than_1m_measurements"] = self.less_than_1m_measurements

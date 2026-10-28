@@ -5,7 +5,7 @@ Implementa a fórmula matemática contínua da Etapa 3:
 ME_p = (w_1 * Norm(L_c) + w_2 * Norm(D_p) + w_3 * Norm(D_re)) * prod(C_i) * 100
 """
 
-from typing import List, Optional, Union, Any
+from typing import List, Optional, Sequence, Union
 from pathlib import Path
 import geopandas as gpd
 import numpy as np
@@ -45,7 +45,7 @@ def normalize_linear(value: float, min_threshold: float, ideal_threshold: float)
 
 
 def normalize_linear_vectorized(
-    values: Any,
+    values: Union[np.ndarray, Sequence[float]],
     min_threshold: float,
     ideal_threshold: float,
 ) -> np.ndarray:
@@ -100,10 +100,10 @@ def calculate_spatial_metric_value(
 
 
 def calculate_spatial_metric_optimized(
-    l_c: Any,
-    d_p: Any,
-    d_re: Any,
-    collisions: Optional[Any] = None,
+    l_c: Union[np.ndarray, Sequence[float]],
+    d_p: Union[np.ndarray, Sequence[float]],
+    d_re: Union[np.ndarray, Sequence[float]],
+    collisions: Optional[Union[np.ndarray, Sequence[int], Sequence[Sequence[int]]]] = None,
     w1: float = WEIGHT_SIDEWALK_WIDTH,
     w2: float = WEIGHT_POST_DISTANCE,
     w3: float = WEIGHT_POWERLINE_DIST,

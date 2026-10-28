@@ -6,10 +6,11 @@ para artigos científicos, relatórios técnicos e apresentações.
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple, Literal, List, Union
+from typing import Optional, Dict, Tuple, Literal, List, Union
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+from matplotlib.cm import ScalarMappable
 import numpy as np
 import rasterio
 import pyogrio
@@ -288,7 +289,7 @@ def plotar_vetores(
     return bounds
 
 
-def adicionar_colorbar(fig: plt.Figure, ax: plt.Axes, im: Any, label: str) -> None:
+def adicionar_colorbar(fig: plt.Figure, ax: plt.Axes, im: ScalarMappable, label: str) -> None:
     """Adiciona barra de cores proporcional para dados contínuos/rasters."""
     cbar = fig.colorbar(im, ax=ax, fraction=0.036, pad=0.04, shrink=0.8)
     cbar.set_label(label, fontsize=10, labelpad=8)
@@ -968,9 +969,9 @@ def export_species_selection_map(
     counts = valid_points[sp_col].value_counts()
     top5_species = list(counts.head(5).index)
 
-    def assign_category(val):
+    def assign_category(val: object) -> str:
         if val in top5_species:
-            return val
+            return str(val)
         return "Outras espécies nativas recomendadas"
 
     valid_points["categoria_plot"] = valid_points[sp_col].apply(assign_category)
@@ -1089,7 +1090,7 @@ def export_species_selection_map(
 def export_all_pipeline_stage_maps(
     municipio_slug: str,
     export_enabled: bool = True,
-    pipeline_params: Optional[Dict[str, Any]] = None,
+    pipeline_params: Optional[Dict[str, object]] = None,
     export_comparatives: bool = False,
     bairro_gpkg_path: Optional[Union[str, Path]] = None,
 ) -> Dict[str, str]:
@@ -1334,7 +1335,7 @@ def export_all_pipeline_stage_maps(
 
 
 # Registro Dinâmico de Configurações das Etapas para Painéis Comparativos Multi-Área
-STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, Any]] = {
+STAGE_COMPARATIVE_CONFIGS: Dict[str, Dict[str, object]] = {
     "etapa2_pixels_vagos": {
         "title": "Painel Comparativo: Pixels Vagos Consolidados (Etapa 2) — ES",
         "subfolder": "01_Pixels_Vagos",

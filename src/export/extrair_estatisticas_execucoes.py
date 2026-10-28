@@ -43,7 +43,7 @@ RASTER_PREFIXES = {
 }
 
 
-def extrair_estatisticas_calcadas(run_dirs):
+def extrair_estatisticas_calcadas(run_dirs: dict[str, str]) -> pd.DataFrame:
     """Lê estatisticas_calcadas.json e monta DataFrame consolidado."""
     registros = []
     for nome, d in run_dirs.items():
@@ -58,7 +58,7 @@ def extrair_estatisticas_calcadas(run_dirs):
     return pd.DataFrame(registros)
 
 
-def extrair_estatisticas_radiometricas(run_dirs, prefixes):
+def extrair_estatisticas_radiometricas(run_dirs: dict[str, str], prefixes: dict[str, str]) -> pd.DataFrame:
     """Lê rasters GeoTIFF de vegetação e prioridade térmica calculando métricas e classes."""
     registros = []
     for nome, d in run_dirs.items():
@@ -125,7 +125,7 @@ def extrair_estatisticas_radiometricas(run_dirs, prefixes):
     return pd.DataFrame(registros)
 
 
-def extrair_estatisticas_metrica_decisao(run_dirs):
+def extrair_estatisticas_metrica_decisao(run_dirs: dict[str, str]) -> pd.DataFrame:
     """Extrai covas pós-DBSCAN, pontuação ME_p, colisões e viabilidade da Matriz de Decisão."""
     registros = []
     for nome, d in run_dirs.items():
@@ -194,7 +194,7 @@ def extrair_estatisticas_metrica_decisao(run_dirs):
     return pd.DataFrame(registros)
 
 
-def extrair_especies_selecionadas(run_dirs):
+def extrair_especies_selecionadas(run_dirs: dict[str, str]) -> pd.DataFrame:
     """Extrai distribuição de espécies dos CSVs finais de recomendação."""
     registros = []
     for nome, d in run_dirs.items():
@@ -218,7 +218,7 @@ def extrair_especies_selecionadas(run_dirs):
     return pd.DataFrame(registros)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Extração das estatísticas reais do pipeline arbo-process")
     parser.add_argument("--output-csv", action="store_true", help="Salva resumos em formato CSV no diretório atual")
     args = parser.parse_args()

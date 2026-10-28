@@ -8,7 +8,7 @@ e ranqueando a Espécie Ideal.
 
 import warnings
 import re
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Optional, Tuple
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -35,7 +35,7 @@ from src.logs.the_logger import get_app_logger
 logger = get_app_logger()
 
 
-def _safe_distance(val: Any, default: float = SENTINEL_BOTANICAL_DISTANCE) -> float:
+def _safe_distance(val: object, default: float = SENTINEL_BOTANICAL_DISTANCE) -> float:
     """Extrai distância de forma segura tratando None, NaN e inf."""
     if val is None:
         return default
@@ -46,7 +46,7 @@ def _safe_distance(val: Any, default: float = SENTINEL_BOTANICAL_DISTANCE) -> fl
         return default
 
 
-def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
+def parse_numeric_value(val: object, take_max: bool = True) -> Optional[float]:
     """
     Extrai determinísticamente um valor numérico de strings, faixas ou números escalares.
     Exemplos:
@@ -73,27 +73,27 @@ def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
     return max(numbers) if take_max else min(numbers)
 
 
-def parse_fruit_length_mm(val: Any) -> Optional[float]:
+def parse_fruit_length_mm(val: object) -> Optional[float]:
     """Extrai o comprimento máximo do fruto em milímetros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_bifurcation_height_m(val: Any) -> Optional[float]:
+def parse_bifurcation_height_m(val: object) -> Optional[float]:
     """Extrai a altura mínima da primeira bifurcação em metros."""
     return parse_numeric_value(val, take_max=False)
 
 
-def parse_dap_cm(val: Any) -> Optional[float]:
+def parse_dap_cm(val: object) -> Optional[float]:
     """Extrai o diâmetro máximo do tronco (DAP) em centímetros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_tree_height_m(val: Any) -> Optional[float]:
+def parse_tree_height_m(val: object) -> Optional[float]:
     """Extrai a altura máxima comum da árvore em metros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_boolean_flag(val: Any) -> bool:
+def parse_boolean_flag(val: object) -> bool:
     """Converte valores booleanos, numéricos ou textuais para booleano seguro."""
     if val is None or pd.isna(val):
         return False
@@ -105,7 +105,7 @@ def parse_boolean_flag(val: Any) -> bool:
     return s in ("true", "1", "sim", "s", "yes", "t", "presente")
 
 
-def parse_pruning_tolerance(val: Any) -> float:
+def parse_pruning_tolerance(val: object) -> float:
     """Normaliza a tolerância à poda para um valor numérico de 0 a 5."""
     if val is None or pd.isna(val):
         return 0.0
@@ -131,7 +131,7 @@ def parse_pruning_tolerance(val: Any) -> float:
 
 def classify_compliant_species_for_site(
     df_species: pd.DataFrame,
-    site_params: Dict[str, Any],
+    site_params: Dict[str, object],
 ) -> pd.DataFrame:
     """
     Classificador multicritério botânico que avalia integralmente as 8 regras
@@ -249,7 +249,7 @@ def classify_compliant_species_for_site(
     return df_species.loc[keep_indices].copy()
 
 
-def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any]) -> pd.DataFrame:
+def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, object]) -> pd.DataFrame:
     """
     Aplica as regras de associação lógica para selecionar espécies aptas a um local específico.
     Mantido para total retrocompatibilidade, delegando ao classificador multicritério.
@@ -369,7 +369,7 @@ def select_best_species_for_centroids(
     result_gdf["especie_segunda_opcao"] = None
     result_gdf["score_ranking_especie"] = 0
 
-    cache: Dict[Tuple[bool, bool, bool, float], Dict[str, Any]] = {}
+    cache: Dict[Tuple[bool, bool, bool, float], Dict[str, object]] = {}
 
     for idx, row in result_gdf.iterrows():
         if row.get("me_p", 0.0) <= 0.0:

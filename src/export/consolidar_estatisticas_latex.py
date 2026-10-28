@@ -19,7 +19,7 @@ import glob
 import json
 import argparse
 from pathlib import Path
-from typing import Dict, Optional, Tuple, Any
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -1495,7 +1495,7 @@ def executar_consolidacao(
     output_root: Path | str = DEFAULT_OUTPUT_ROOT,
     template_tex_path: Path | str = DEFAULT_TEMPLATE_TEX,
     export_dir: Optional[Path | str] = None,
-) -> Dict[str, Any]:
+) -> Dict[str, object]:
     """
     Função principal que orquestra a extração, consolidação em CSV e geração de LaTeX.
     """
@@ -1578,7 +1578,7 @@ def executar_consolidacao(
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Consolidação estatística de execuções arbo-process e preenchimento de LaTeX"
     )
