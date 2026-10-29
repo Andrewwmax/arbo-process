@@ -64,4 +64,4 @@ Branch de trabalho: `refactor/auditoria-v2` (criada a partir de `dev-arbo`). Bas
 ## Fase 4 — Entrega
 - [x] 4.01 Suíte completa verde (198/198 testes) + cobertura medida: 84% (meta: ≥ 74%, sem queda)
 - [x] 4.02 (432bde4) Regenerar tabelas LaTeX (após C4) e aplicar no repositório `raw-monograph-arbo-process` (commit `70c79cb`, tag `correcao-tabela4-c4`)
-- [ ] 4.03 Merge da branch e tag `v2.0` ("delivery") nos dois repositórios
+- [x] 4.03 Merge da branch e tag `v2.0` ("delivery") nos dois repositórios
