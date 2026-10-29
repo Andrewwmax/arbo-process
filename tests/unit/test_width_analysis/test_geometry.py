@@ -1,7 +1,6 @@
 import pytest
-import geopandas as gpd
 from shapely.geometry import Polygon, MultiPolygon
-from src.width_analysis.geometry import clean_geometry, load_polygon
+from src.width_analysis.geometry import clean_geometry
 
 
 def test_clean_geometry_valid_polygon():

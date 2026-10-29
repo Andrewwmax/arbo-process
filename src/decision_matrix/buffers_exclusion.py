@@ -9,10 +9,9 @@ os operadores binários C_i e zerando a nota ME_p de centroides em colisão.
 from typing import Dict, Optional
 from pathlib import Path
 import geopandas as gpd
-from src.config import (
-    get_output_dir,
-)
+from src.io.artifact_store import get_artifact_path
 from src.logs.the_logger import get_app_logger
+from src.validation.schema_validator import sanitize_geometries
 
 logger = get_app_logger()
 
@@ -20,12 +19,18 @@ logger = get_app_logger()
 def generate_exclusion_buffers(input_gdf: gpd.GeoDataFrame, buffer_radius_m: float) -> gpd.GeoDataFrame:
     """
     Gera buffers bidimensionais de segurança ao redor das geometrias de infraestrutura.
+    Exige CRS métrico projetado para cálculo dimensional correto.
     """
     if input_gdf is None or input_gdf.empty:
         return gpd.GeoDataFrame(geometry=[], crs=input_gdf.crs if input_gdf is not None else None)
         
-    buffered_geoms = input_gdf.geometry.buffer(buffer_radius_m)
-    buffer_gdf = gpd.GeoDataFrame(geometry=buffered_geoms, crs=input_gdf.crs)
+    sanitized = sanitize_geometries(input_gdf)
+    if sanitized.crs is None or not sanitized.crs.is_projected:
+        raise ValueError(
+            f"generate_exclusion_buffers exige CRS métrico projetado, mas encontrou: '{sanitized.crs}'"
+        )
+    buffered_geoms = sanitized.geometry.buffer(buffer_radius_m)
+    buffer_gdf = gpd.GeoDataFrame(geometry=buffered_geoms, crs=sanitized.crs)
     return buffer_gdf
 
 
@@ -73,15 +78,19 @@ def save_decision_matrix_artifact(
     Salva o artefato físico GeoPackage (.gpkg) para a Etapa 4 contendo a camada de centroides
     filtrados, as camadas de buffers de exclusão e as feições físicas de infraestrutura.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    target_dir = Path(output_dir) if output_dir else get_output_dir("03_Matriz_Decisao")
-    output_path = target_dir / f"matriz_decisao_{municipio_slug}{idx_suffix}.gpkg"
+    output_path = get_artifact_path(
+        stage="matriz",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".gpkg",
+        base_dir=output_dir,
+    )
     
     if output_path.exists():
         try:
             output_path.unlink()
-        except Exception:
-            pass
+        except OSError as e:
+            logger.warning(f"Não foi possível remover arquivo anterior {output_path}: {e}")
 
     centroids_gdf.to_file(output_path, driver="GPKG", layer="centroides_avaliados")
     

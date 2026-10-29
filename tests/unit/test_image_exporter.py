@@ -9,8 +9,6 @@ from src.visualization.map_exporter import (
     export_vector_gdf_to_image,
     export_raster_to_image,
     get_image_output_dir,
-    configurar_figura,
-    salvar_figura,
 )
 
 

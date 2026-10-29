@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import geopandas as gpd
 from shapely.geometry import Point
 
@@ -194,3 +193,22 @@ def test_geodataframe_and_masked_array_support():
     # Mínimo deve ser 15.0 (ignora -9999), Máximo 95.0
     assert scale.global_min == 15.0
     assert scale.global_max == 95.0
+
+
+def test_map_scale_sampling_reproducibility():
+    """Verifica que a amostragem em ScaleMode.PERCENTILE é 100% determinística graças a RANDOM_SEED."""
+    # Vetor grande com 600_000 elementos
+    large_data = np.linspace(0.0, 100.0, 600_000, dtype=np.float32)
+
+    scale1 = EnvironmentalMapScale(mode=ScaleMode.PERCENTILE)
+    scale1.add_map("mapa_a", large_data)
+
+    scale2 = EnvironmentalMapScale(mode=ScaleMode.PERCENTILE)
+    scale2.add_map("mapa_a", large_data)
+
+    assert len(scale1._raw_samples) == 1
+    assert len(scale2._raw_samples) == 1
+    assert len(scale1._raw_samples[0]) == 200_000
+    # Amostras devem ser estritamente idênticas
+    assert np.array_equal(scale1._raw_samples[0], scale2._raw_samples[0])
+

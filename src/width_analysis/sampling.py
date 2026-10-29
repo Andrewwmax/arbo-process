@@ -6,6 +6,7 @@ from typing import List, Tuple
 import numpy as np
 from shapely.geometry import LineString, Point
 from src.logs.the_logger import get_app_logger
+from src.width_analysis.utils import TANGENT_WINDOW
 
 logger = get_app_logger()
 
@@ -29,7 +30,7 @@ def sample_centerline(centerline: LineString, step: float = 1.0) -> List[Point]:
     return samples
 
 
-def compute_tangent(centerline: LineString, distance: float, window: float = 0.25) -> Tuple[float, float]:
+def compute_tangent(centerline: LineString, distance: float, window: float = TANGENT_WINDOW) -> Tuple[float, float]:
     """
     Calcula a direção local do vetor tangente unitário (dx, dy) em uma determinada distância ao longo do eixo.
     Utiliza uma janela móvel [distance - window, distance + window] para suavizar o ângulo em curvas.

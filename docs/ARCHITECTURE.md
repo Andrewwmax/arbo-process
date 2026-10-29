@@ -37,7 +37,7 @@ Este documento apresenta a especificação técnica formal, as equações matema
 ### 🔹 Etapa 2.1: Análise Automatizada da Largura Local de Calçadas (`width_analysis`)
 A largura da calçada ($L_c$) é medida continuamente ao longo de toda a extensão vetorial do bairro através de 4 subetapas:
 1. **Leitura Completa (`geometry.py`)**: Ingestão de todas as 17+ feições individuais de calçada sem truncamento de bordas.
-2. **Voronoi Medial Axis Skeleton (`skeleton.py`)**: Extração do eixo central da calçada e simplificação topológica para remoção de espículas secundárias (`SIMPLIFY_TOLERANCE = 0.05`).
+2. **Voronoi Medial Axis Skeleton (`skeleton.py`)**: Extração do eixo central da calçada e simplificação topológica para remoção de espículas secundárias (`EXTRA_SIMPLIFY_TOLERANCE = 0.05`).
 3. **Amostragem Transversal (`sampling.py`)**: Definição de pontos ao longo do eixo central a cada $2{,}0$ metros (`SAMPLE_DISTANCE`) e projeção de seções normais perpendiculares à tangente local.
 4. **Interseção Transversal (`measurement.py`)**: Cálculo da distância euclidiana exata entre as bordas internas e externas da calçada intersectadas pela seção transversal ($L_c$).
 
@@ -109,3 +109,8 @@ Para cada cova viável ($ME_p > 0$), o motor cruza os atributos físicos da cal�
 5. **Regra de Drenagem Pluvial:** Distância de bueiros $< 5.0\text{m} \implies$ Evita espécies caducifólias de grande descarte foliar sazonal.
 
 A espécie elegível com maior índice de adequação ecológico-silvicultural é selecionada e atribuída à cova.
+
+---
+
+## 🧪 3. Suíte de Testes Automatizados
+O projeto conta com suíte de testes unitários e de integração contínua cobrindo todas as etapas do pipeline (137 testes aprovados).

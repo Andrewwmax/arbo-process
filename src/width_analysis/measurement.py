@@ -3,8 +3,10 @@ Módulo measurement.py: Criação de seções transversais, corte com o polígon
 """
 
 from dataclasses import dataclass
-from typing import Tuple, Union, Optional, Any, List
+from typing import Tuple, Union, Optional, List
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, MultiLineString
+from shapely.geometry.base import BaseGeometry
+from src.width_analysis.utils import CROSS_SECTION_LENGTH
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
@@ -20,7 +22,7 @@ class WidthMeasurement:
     normal: Tuple[float, float]
 
 
-def create_cross_section(point: Point, normal: Tuple[float, float], length: float = 100.0) -> LineString:
+def create_cross_section(point: Point, normal: Tuple[float, float], length: float = CROSS_SECTION_LENGTH) -> LineString:
     """
     Constrói a linha de seção transversal perpendicular estendendo-se por length / 2 para ambos os lados do ponto.
     """
@@ -44,7 +46,7 @@ def intersect_polygon(polygon: Union[Polygon, MultiPolygon], cross_section: Line
     return intersection
 
 
-def _extract_all_linestrings(geom: Any) -> List[LineString]:
+def _extract_all_linestrings(geom: Optional[BaseGeometry]) -> List[LineString]:
     """
     Extrai recursivamente todos os LineStrings válidos de qualquer tipo geométrico,
     incluindo MultiLineString e GeometryCollection.
@@ -64,7 +66,7 @@ def _extract_all_linestrings(geom: Any) -> List[LineString]:
 
 
 def measure_width(
-    intersection_geom: Union[LineString, MultiLineString, Any],
+    intersection_geom: Optional[BaseGeometry],
     sample_point: Point,
     max_distance_from_point: float = 2.0,
 ) -> Tuple[float, Optional[LineString]]:
@@ -94,7 +96,7 @@ def compute_local_width(
     distance_along_axis: float,
     normal: Tuple[float, float],
     tangent: Tuple[float, float],
-    cross_section_length: float = 100.0,
+    cross_section_length: float = CROSS_SECTION_LENGTH,
 ) -> WidthMeasurement:
     """
     Função principal de medição da largura local para um ponto de amostragem.

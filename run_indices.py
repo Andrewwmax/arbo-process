@@ -28,7 +28,7 @@ from src.config import (
     DEFAULT_NORMALIZATION_METHOD,
     EXPORT_COMPARATIVES,
 )
-from src.indices.pipeline import VegetationIndicesPipeline, find_multitemporal_images
+from src.indices.pipeline import VegetationIndicesPipeline
 
 logging.basicConfig(
     level=logging.INFO,

@@ -8,7 +8,7 @@ de novos índices espectrais sem modificar o pipeline de processamento.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, Type, runtime_checkable
+from typing import Callable, Protocol, Type, TypeVar, runtime_checkable
 import numpy as np
 
 
@@ -28,7 +28,7 @@ class VegetationIndex(Protocol):
     name: str
     full_name: str
 
-    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs) -> np.ndarray:
+    def compute(self, nir: np.ndarray, red: np.ndarray, **kwargs: object) -> np.ndarray:
         """Calcula o índice espectral bruto a partir das bandas NIR e RED."""
         ...
 
@@ -40,13 +40,15 @@ class VegetationIndex(Protocol):
 # Catálogo global de índices registrados
 INDEX_REGISTRY: dict[str, VegetationIndex] = {}
 
+T = TypeVar("T", bound=Type[VegetationIndex] | VegetationIndex)
 
-def register_index(name: str):
+
+def register_index(name: str) -> Callable[[T], T]:
     """
     Decorador para registrar implementações de VegetationIndex no catálogo global.
     Pode ser aplicado em classes instanciáveis ou instâncias.
     """
-    def decorator(cls_or_instance: Type[VegetationIndex] | VegetationIndex):
+    def decorator(cls_or_instance: T) -> T:
         if isinstance(cls_or_instance, type):
             instance = cls_or_instance()
         else:

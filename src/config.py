@@ -5,6 +5,7 @@ Centraliza todas as variáveis do sistema lendo preferencialmente de variáveis 
 com fallbacks documentalmente tipados.
 """
 
+import warnings
 import os
 from pathlib import Path
 from typing import TypeVar, Type, List, Dict, Optional
@@ -213,7 +214,7 @@ MIN_SIDEWALK_WIDTH: float = get_env("ARBO_MIN_SIDEWALK_WIDTH", 1.5, float)
 IDEAL_SIDEWALK_WIDTH: float = get_env("ARBO_IDEAL_SIDEWALK_WIDTH", 2.5, float)
 SAMPLE_DISTANCE: float = get_env("ARBO_SAMPLE_DISTANCE", 2.0, float)
 SIDEWALK_MIN_REAL_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_REAL_WIDTH", 1.0, float)
-SIDEWALK_MIN_ACCESSIBLE_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_ACCESSIBLE_WIDTH", 1.5, float)
+SIDEWALK_MIN_ACCESSIBLE_WIDTH: float = get_env("ARBO_SIDEWALK_MIN_ACCESSIBLE_WIDTH", MIN_SIDEWALK_WIDTH, float)
 
 # Parâmetros Específicos do Módulo width_analysis (prefixo ARBO_EXTRA_ANALISES_*)
 EXTRA_SAMPLE_DISTANCE: float = get_env("ARBO_EXTRA_ANALISES_SAMPLE_DISTANCE", SAMPLE_DISTANCE, float)
@@ -237,8 +238,8 @@ WEIGHT_POWERLINE_DIST: float = get_env("ARBO_WEIGHT_POWERLINE_DIST", 0.30, float
 # ------------------------------------------------------------------------------
 # 10. LIMIARES REGULAMENTARES EM METROS (NORMALIZAÇÃO 0 A 1)
 # ------------------------------------------------------------------------------
-LIMIAR_MIN_CALCADA: float = get_env("ARBO_LIMIAR_MIN_CALCADA", 1.5, float)
-LIMIAR_IDEAL_CALCADA: float = get_env("ARBO_LIMIAR_IDEAL_CALCADA", 2.5, float)
+LIMIAR_MIN_CALCADA: float = get_env("ARBO_LIMIAR_MIN_CALCADA", MIN_SIDEWALK_WIDTH, float)
+LIMIAR_IDEAL_CALCADA: float = get_env("ARBO_LIMIAR_IDEAL_CALCADA", IDEAL_SIDEWALK_WIDTH, float)
 
 LIMIAR_MIN_POSTE: float = get_env("ARBO_LIMIAR_MIN_POSTE", 1.5, float)
 LIMIAR_IDEAL_POSTE: float = get_env("ARBO_LIMIAR_IDEAL_POSTE", 5.0, float)
@@ -268,6 +269,7 @@ FOCAL_WINDOW_SIZE: int = get_env("ARBO_FOCAL_WINDOW_SIZE", 15, int)
 # ------------------------------------------------------------------------------
 # 14. PARÂMETROS BOTÂNICOS E REGRAS DA MATRIZ DE DECISÃO
 # ------------------------------------------------------------------------------
+RAIO_PRESENCA_FIACAO_M: float = get_env("ARBO_RAIO_PRESENCA_FIACAO_M", 3.0, float)  # Raio (m) para presença de fiação e restrição de porte H_max
 MAX_TREE_HEIGHT_UNDER_WIRING: float = get_env("ARBO_MAX_TREE_HEIGHT_UNDER_WIRING", 5.0, float)
 VALID_ROOT_TYPES: List[str] = _parse_list(get_env("ARBO_VALID_ROOT_TYPES", "Pivotante,Profunda", str))
 EXCLUDED_TOXICITY: str = get_env("ARBO_EXCLUDED_TOXICITY", "Alta", str)
@@ -280,6 +282,26 @@ SCORE_BONUS_GROWTH: int = get_env("ARBO_SCORE_BONUS_GROWTH", 1, int)
 # ------------------------------------------------------------------------------
 EXPORT_MAP_IMAGES: bool = get_env("ARBO_EXPORT_MAP_IMAGES", True, bool)
 
+# ------------------------------------------------------------------------------
+# 16. PARÂMETROS ESPACIAIS, SENTINELAS E REPRODUTIBILIDADE
+# ------------------------------------------------------------------------------
+MAX_SEARCH_DISTANCE_M: float = get_env("ARBO_MAX_SEARCH_DISTANCE_M", 5.0, float)  # Raio máximo (m) de busca por vizinho mais próximo para associar largura L_c aos centroides
+NDVI_DENSE_CANOPY_THRESHOLD: float = get_env("ARBO_NDVI_DENSE_CANOPY_THRESHOLD", 0.50, float)  # Limiar de vegetação para dossel arbóreo denso consolidado
+DIST_MIN_TUBULACAO_RAIZ_M: float = get_env("ARBO_DIST_MIN_TUBULACAO_RAIZ_M", 2.0, float)  # Distância mínima regulamentar (m) de tubulações subterrâneas para seleção de raiz
+MIN_POLYGON_AREA_M2: float = get_env("ARBO_MIN_POLYGON_AREA_M2", 0.1, float)  # Área mínima (m²) para conservação de polígonos de calçada após limpeza
+MIN_HOLE_AREA_M2: float = get_env("ARBO_MIN_HOLE_AREA_M2", 0.5, float)  # Área mínima (m²) para retenção de furos/ilhas internas de calçada
+SENTINEL_NO_LAYER_DISTANCE: float = get_env("ARBO_SENTINEL_NO_LAYER_DISTANCE", 9999.0, float)  # Distância sentinela (m) quando camada de infraestrutura não está presente
+SENTINEL_BOTANICAL_DISTANCE: float = get_env("ARBO_SENTINEL_BOTANICAL_DISTANCE", 99.0, float)  # Distância sentinela (m) sem restrição no motor botânico
+PERCENTILE_MIN_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MIN_NORMALIZATION", 1.0, float)  # Percentil inferior para normalização empírica de índices
+PERCENTILE_MAX_NORMALIZATION: float = get_env("ARBO_PERCENTILE_MAX_NORMALIZATION", 99.0, float)  # Percentil superior para normalização empírica de índices
+RANDOM_SEED: int = get_env("ARBO_RANDOM_SEED", 42, int)  # Semente fixa para reprodutibilidade estrita
+
+# ------------------------------------------------------------------------------
+# 17. CONFIGURAÇÃO DE LOGGING
+# ------------------------------------------------------------------------------
+ARBO_LOG_LEVEL: str = get_env("ARBO_LOG_LEVEL", "INFO", str).strip().upper()
+ARBO_LOG_FILE: Path = Path(get_env("ARBO_LOG_FILE", "src/logs/info.log", str))
+
 
 _CURRENT_RUN_OUTPUT_DIR: Optional[Path] = None
 
@@ -291,7 +313,16 @@ def set_run_output_context(run_output_dir: Optional[Path]) -> None:
 
 
 def get_current_run_output_dir() -> Optional[Path]:
-    """Retorna o diretório de execução atual ativo, se configurado."""
+    """
+    Retorna o diretório de execução atual ativo, se configurado.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+    """
+    warnings.warn(
+        "get_current_run_output_dir está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     return _CURRENT_RUN_OUTPUT_DIR
 
 

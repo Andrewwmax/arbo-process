@@ -1,6 +1,5 @@
 import os
 import logging
-import pytest
 from src.logs.the_logger import LoggerManager, get_app_logger
 
 

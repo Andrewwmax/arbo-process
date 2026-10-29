@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from enum import Enum
 import numpy as np
+from src.config import PERCENTILE_MAX_NORMALIZATION, PERCENTILE_MIN_NORMALIZATION
 
 
 class NormalizationMethod(str, Enum):
@@ -83,7 +84,10 @@ def normalize_index_array(
     array: np.ndarray,
     method: NormalizationMethod | str = NormalizationMethod.MINMAX,
     bounds: tuple[float, float] = (-1.0, 1.0),
-    percentiles: tuple[float, float] | None = (1.0, 99.0),
+    percentiles: tuple[float, float] | None = (
+        PERCENTILE_MIN_NORMALIZATION,
+        PERCENTILE_MAX_NORMALIZATION,
+    ),
 ) -> np.ndarray:
     """Função de alto nível para normalização de arrays de índices."""
     if isinstance(method, str):

@@ -10,8 +10,6 @@ import rasterio
 from rasterio.transform import from_origin
 
 from src.indices import (
-    CLASS_BINS,
-    INDEX_REGISTRY,
     apply_ghost_pixels,
     compute_index_area_stats,
     get_registered_index,
@@ -25,7 +23,6 @@ from src.indices import (
     SAVI,
     OSAVI,
     MSAVI,
-    INDICES_REGISTRADOS,
 )
 from src.indices.spectral import MSAVIIndex, NDVIIndex, OSAVIIndex, SAVIIndex
 

@@ -1,792 +1,92 @@
 """
-Script Principal de Execução do Pipeline arbo-process (Etapas 2 a 5) com Dados Reais.
+Script Principal e Ponto de Entrada CLI do Pipeline arbo-process.
 
 Uso:
-    python main.py --municipio saomateus
-    python main.py --municipio colatina
-    python main.py --municipio linhares
-    python main.py --municipio vitoria
+    python main.py --local saomateus
+    python main.py --local colatina
+    python main.py --local linhares
+    python main.py --local vitoria
 """
 
-import sys
-import json
 import argparse
-import rasterio
-import pandas as pd
-import geopandas as gpd
+import sys
 
-from datetime import datetime
-from pathlib import Path
-from typing import Dict, Optional, List
-
-try:
-    from src.utils import find_first_file, find_matching_file, find_base_multispectral_raster
-except ImportError:
-    from utils import find_first_file, find_matching_file, find_base_multispectral_raster
-from src.indices import calculate_index_from_fused_raster
 from src.config import (
-    DEFAULT_BAND_RED,
-    DEFAULT_BAND_NIR,
-    validate_weights,
-    DEFAULT_CRS,
-    DATA_DIR,
-    OUTPUT_DIR,
-    get_output_dir,
-    set_run_output_context,
-    get_current_run_output_dir,
     AVAILABLE_LOCATIONS,
-    DEFAULT_LOCATION,
-    LOCATION_ALIASES,
-    LOCATION_PREFIX_MAP,
-    KEYWORDS_CALCADA,
-    KEYWORDS_POSTE,
-    KEYWORDS_TENSAO_BT,
-    KEYWORDS_TENSAO_MT,
-    KEYWORDS_ESGOTO,
-    KEYWORDS_AGUA,
-    KEYWORDS_GAS,
-    KEYWORDS_BUEIRO,
-    KEYWORDS_BAIRRO,
-    KEYWORDS_ESPECIES,
-    KEYWORDS_RASTER,
-    KEYWORDS_FUSED_RASTER,
-    DEFAULT_SPECTRAL_INDEX,
     AVAILABLE_SPECTRAL_INDICES,
-    CUSTOM_VEGETATION_RASTER_PATH,
-    CUSTOM_FUSED_RASTER_PATH,
-    CUSTOM_SIDEWALK_VECTOR_PATH,
-    CUSTOM_SPECIES_CSV_PATH,
-    MAX_NDVI_THRESHOLD,
-    MAX_INDEX_THRESHOLD,
-    MAX_VEGETATION_INDEX_THRESHOLD,
-    MIN_SIDEWALK_WIDTH,
-    SAMPLE_DISTANCE,
+    BUFFER_BUEIRO_M,
+    BUFFER_FIACAO_M,
+    BUFFER_GAS_M,
+    BUFFER_POSTE_M,
+    BUFFER_TUBULACAO_M,
     DBSCAN_RADIUS_M,
+    DEFAULT_LOCATION,
+    DEFAULT_SPECTRAL_INDEX,
+    EXPORT_COMPARATIVES,
+    EXPORT_MAP_IMAGES,
+    EXPORT_STATISTICS_LATEX,
     FOCAL_WINDOW_SIZE,
-    WEIGHT_SIDEWALK_WIDTH,
+    MAX_INDEX_THRESHOLD,
+    MIN_SIDEWALK_WIDTH,
+    OUTPUT_DIR,
+    SAMPLE_DISTANCE,
+    SIDEWALK_MIN_REAL_WIDTH,
     WEIGHT_POST_DISTANCE,
     WEIGHT_POWERLINE_DIST,
-    BUFFER_POSTE_M,
-    BUFFER_FIACAO_M,
-    BUFFER_TUBULACAO_M,
-    BUFFER_GAS_M,
-    BUFFER_BUEIRO_M,
-    EXPORT_MAP_IMAGES,
-    EXPORT_COMPARATIVES,
-    EXPORT_STATISTICS_LATEX,
-    SIDEWALK_MIN_REAL_WIDTH,
-    SIDEWALK_MIN_ACCESSIBLE_WIDTH,
+    WEIGHT_SIDEWALK_WIDTH,
 )
 from src.export.consolidar_estatisticas_latex import executar_consolidacao
-from src.logs.the_logger import LoggerManager, get_app_logger
-from src.preprocessing.candidate_mask import (
-    process_ndvi_tif_file,
-    save_candidate_centroids_artifact,
-    export_masked_ndvi_tif,
-    preprocess_and_normalize_spectral_raster,
-    crop_raster_by_polygon,
-    compute_radiometric_statistics_from_raster,
+from src.infrastructure import load_layer_safely
+from src.logs.the_logger import get_app_logger
+from src.pipeline import (
+    MissingInputError,
+    PipelineError,
+    PipelineExecutionError,
+    PipelineResult,
+    Stage2Result,
+    Stage4Result,
+    Stage5Result,
+    build_run_context,
+    resolve_location_data_paths,
+    resolve_municipality_data_paths,
+    run_pipeline,
+    run_stage_1,
+    run_stage_2,
+    run_stage_3,
+    run_stage_4,
+    run_stage_5,
 )
-from src.preprocessing.spatial_clustering import (
-    cluster_vacant_centroids,
-    consolidate_cluster_representatives,
-)
-from src.analysis.priority_heatmap import (
-    generate_priority_heatmap_raster,
-    export_priority_heatmap_vector,
-)
-from src.analysis.sidewalk_statistics import (
-    compute_sidewalk_statistics,
-    format_statistics_table,
-    export_sidewalk_statistics_artifacts,
-)
-from src.metrics.spatial_metric import (
-    calculate_spatial_metric_value,
-    compute_nearest_distance,
-    save_spatial_metric_artifact,
-)
-from src.decision_matrix.buffers_exclusion import (
-    generate_exclusion_buffers,
-    apply_decision_matrix_exclusions,
-    save_decision_matrix_artifact,
-)
-from src.species_selection.botanical_engine import (
-    select_best_species_for_centroids,
-    save_species_selection_artifact,
-)
-from src.visualization.map_exporter import (
-    export_all_pipeline_stage_maps,
-    export_all_comparative_stage_maps,
-)
-from src.width_analysis.main import analyze_polygon_width
+from src.visualization.map_exporter import export_all_comparative_stage_maps
 
 logger = get_app_logger()
 
-MUNICIPALITY_SLUGS = AVAILABLE_LOCATIONS
+__all__ = [
+    "MissingInputError",
+    "PipelineError",
+    "PipelineExecutionError",
+    "PipelineResult",
+    "Stage2Result",
+    "Stage4Result",
+    "Stage5Result",
+    "build_run_context",
+    "load_layer_safely",
+    "logger",
+    "resolve_location_data_paths",
+    "resolve_municipality_data_paths",
+    "run_pipeline",
+    "run_stage_1",
+    "run_stage_2",
+    "run_stage_3",
+    "run_stage_4",
+    "run_stage_5",
+]
 
 
-def resolve_municipality_data_paths(
-    base_dir: Optional[Path] = None,
-    municipio_slug: Optional[str] = None,
-    custom_vegetation_raster_path: Optional[str] = None,
-    custom_fused_raster_path: Optional[str] = None,
-    custom_sidewalk_vector_path: Optional[str] = None,
-    custom_species_csv_path: Optional[str] = None,
-) -> Dict[str, Optional[Path]]:
-    """
-    Mapeia os caminhos reais dos arquivos de entrada (.tif, .gpkg e .csv) para um determinado local
-    (cidade_bairro), buscando estritamente na pasta de primeiro nível sob base_dir / location_slug.
-    """
-    base_dir = Path(base_dir) if base_dir else DATA_DIR
-    slug_raw = (municipio_slug or DEFAULT_LOCATION).strip().lower()
-    location_slug = LOCATION_ALIASES.get(slug_raw, slug_raw)
-
-    if (base_dir / location_slug).is_dir():
-        location_dir = base_dir / location_slug
-    elif (base_dir / slug_raw).is_dir():
-        location_dir = base_dir / slug_raw
-    elif base_dir.is_dir() and (custom_vegetation_raster_path or custom_sidewalk_vector_path or custom_fused_raster_path):
-        location_dir = base_dir
-    else:
-        raise FileNotFoundError(
-            f"Diretório do local de estudo não encontrado: {base_dir / location_slug}. "
-            f"Locais disponíveis: {AVAILABLE_LOCATIONS}"
-        )
-
-    # 1. Raster multiespectral bruto de satélite (CLI > ENV > busca na pasta do local)
-    if custom_vegetation_raster_path and Path(custom_vegetation_raster_path).exists():
-        raster_tif = Path(custom_vegetation_raster_path)
-    elif CUSTOM_VEGETATION_RASTER_PATH and Path(CUSTOM_VEGETATION_RASTER_PATH).exists():
-        raster_tif = Path(CUSTOM_VEGETATION_RASTER_PATH)
-    else:
-        raster_tif = find_base_multispectral_raster(location_dir, location_slug, KEYWORDS_RASTER)
-
-    # 1.1. Raster fundido de 4 bandas RGB+NIR (CLI > ENV > busca na subpasta raster/ do local)
-    if custom_fused_raster_path and Path(custom_fused_raster_path).exists():
-        fused_raster_tif = Path(custom_fused_raster_path)
-    elif CUSTOM_FUSED_RASTER_PATH and Path(CUSTOM_FUSED_RASTER_PATH).exists():
-        fused_raster_tif = Path(CUSTOM_FUSED_RASTER_PATH)
-    else:
-        fused_raster_tif = find_matching_file(location_dir, KEYWORDS_FUSED_RASTER, extension="*.tif")
-
-    # Se raster_tif não foi localizado mas fused_raster_tif existe, usa fused_raster_tif como base
-    if raster_tif is None and fused_raster_tif is not None:
-        raster_tif = fused_raster_tif
-
-    # 2. Vetor de calçadas (CLI > ENV > busca na pasta do local)
-    if custom_sidewalk_vector_path and Path(custom_sidewalk_vector_path).exists():
-        calcada_gpkg = Path(custom_sidewalk_vector_path)
-    elif CUSTOM_SIDEWALK_VECTOR_PATH and Path(CUSTOM_SIDEWALK_VECTOR_PATH).exists():
-        calcada_gpkg = Path(CUSTOM_SIDEWALK_VECTOR_PATH)
-    else:
-        calcada_gpkg = find_matching_file(location_dir, KEYWORDS_CALCADA)
-
-    # 3. Demais vetores de infraestrutura na pasta do local
-    postes_gpkg = find_matching_file(location_dir, KEYWORDS_POSTE)
-    tensao_bt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_BT)
-    tensao_mt_gpkg = find_matching_file(location_dir, KEYWORDS_TENSAO_MT)
-    esgoto_gpkg = find_matching_file(location_dir, KEYWORDS_ESGOTO)
-    agua_gpkg = find_matching_file(location_dir, KEYWORDS_AGUA)
-    gas_gpkg = find_matching_file(location_dir, KEYWORDS_GAS)
-    bueiro_gpkg = find_matching_file(location_dir, KEYWORDS_BUEIRO)
-    bairro_gpkg = find_matching_file(location_dir, KEYWORDS_BAIRRO)
-
-    # 4. Tabela de espécies botânicas (CLI > ENV > busca na pasta do local)
-    if custom_species_csv_path and Path(custom_species_csv_path).exists():
-        species_csv = Path(custom_species_csv_path)
-    elif CUSTOM_SPECIES_CSV_PATH and Path(CUSTOM_SPECIES_CSV_PATH).exists():
-        species_csv = Path(CUSTOM_SPECIES_CSV_PATH)
-    else:
-        species_csv = (
-            find_matching_file(location_dir, KEYWORDS_ESPECIES, extension="*.csv")
-            or find_first_file(location_dir, "*.csv")
-        )
-
-    paths = {
-        "location_slug": location_slug,
-        "location_dir": location_dir,
-        "raster_tif": raster_tif,
-        "fused_raster_tif": fused_raster_tif,
-        "calcada_gpkg": calcada_gpkg,
-        "postes_gpkg": postes_gpkg,
-        "tensao_bt_gpkg": tensao_bt_gpkg,
-        "tensao_mt_gpkg": tensao_mt_gpkg,
-        "esgoto_gpkg": esgoto_gpkg,
-        "agua_gpkg": agua_gpkg,
-        "gas_gpkg": gas_gpkg,
-        "bueiro_gpkg": bueiro_gpkg,
-        "bairro_gpkg": bairro_gpkg,
-        "species_csv": species_csv if species_csv and species_csv.exists() else None,
-    }
-
-    # Logging detalhado de rastreamento com logger.trace() para cada item resolvido
-    for item_key, item_val in paths.items():
-        logger.trace(f"[resolve_data_paths] {item_key}: {item_val}")
-
-    return paths
-
-resolve_location_data_paths = resolve_municipality_data_paths
-
-
-def run_pipeline(
-    municipio_slug: str,
-    spectral_index: str = DEFAULT_SPECTRAL_INDEX,
-    custom_vegetation_raster_path: Optional[str] = None,
-    custom_fused_raster_path: Optional[str] = None,
-    custom_sidewalk_vector_path: Optional[str] = None,
-    custom_species_csv_path: Optional[str] = None,
-    max_index_threshold: Optional[float] = None,
-    max_ndvi: Optional[float] = None,
-    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
-    min_real_sidewalk_width: float = SIDEWALK_MIN_REAL_WIDTH,
-    sample_distance: float = SAMPLE_DISTANCE,
-    dbscan_radius: float = DBSCAN_RADIUS_M,
-    focal_window: int = FOCAL_WINDOW_SIZE,
-    weight_sidewalk: float = WEIGHT_SIDEWALK_WIDTH,
-    weight_post: float = WEIGHT_POST_DISTANCE,
-    weight_powerline: float = WEIGHT_POWERLINE_DIST,
-    buffer_poste: float = BUFFER_POSTE_M,
-    buffer_fiacao: float = BUFFER_FIACAO_M,
-    buffer_tubulacao: float = BUFFER_TUBULACAO_M,
-    buffer_gas: float = BUFFER_GAS_M,
-    buffer_bueiro: float = BUFFER_BUEIRO_M,
-    export_maps: bool = EXPORT_MAP_IMAGES,
-    export_comparatives: bool = EXPORT_COMPARATIVES,
-    export_statistics: bool = EXPORT_STATISTICS_LATEX,
-):
-    spec_idx = spectral_index.upper()
-    effective_max_index = (
-        max_index_threshold
-        if max_index_threshold is not None
-        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+def create_cli_parser() -> argparse.ArgumentParser:
+    """Cria o analisador de argumentos de linha de comando."""
+    parser = argparse.ArgumentParser(
+        description="Pipeline arbo-process de Seleção Arbórea Urbana (ENV + CLI Overrides)"
     )
-    logger.runtime(f"=== INICIANDO PIPELINE DE SELEÇÃO ARBÓREA ({spec_idx}): {municipio_slug.upper()} ===")
-    validate_weights(w1=weight_sidewalk, w2=weight_post, w3=weight_powerline)
-
-    paths = resolve_municipality_data_paths(
-        base_dir=DATA_DIR,
-        municipio_slug=municipio_slug,
-        custom_vegetation_raster_path=custom_vegetation_raster_path,
-        custom_fused_raster_path=custom_fused_raster_path,
-        custom_sidewalk_vector_path=custom_sidewalk_vector_path,
-        custom_species_csv_path=custom_species_csv_path,
-    )
-    municipio_slug = str(paths["location_slug"])
-    resolved_slug = municipio_slug
-
-    # -------------------------------------------------------------------------
-    # Criação do Diretório Isolado de Execução: datetime + location_slug
-    # -------------------------------------------------------------------------
-    run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_output_dir = OUTPUT_DIR / f"{run_timestamp}_{municipio_slug}"
-    run_output_dir.mkdir(parents=True, exist_ok=True)
-    set_run_output_context(run_output_dir)
-
-    # -------------------------------------------------------------------------
-    # Registro dos Parâmetros e Comando CLI da Execução em Arquivo TXT
-    # -------------------------------------------------------------------------
-    params_txt_content = (
-        f"================================================================================\n"
-        f"PARÂMETROS DE EXECUÇÃO — PIPELINE ARBO-PROCESS\n"
-        f"================================================================================\n"
-        f"Data e Hora: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-        f"Local / Estudo de Caso: {municipio_slug}\n"
-        f"Diretório da Execução: {run_output_dir}\n"
-        f"Diretório Base Configurado (ARBO_OUTPUT_DIR): {OUTPUT_DIR}\n\n"
-        f"--------------------------------------------------------------------------------\n"
-        f"1. PARÂMETROS UTILIZADOS NESTA EXECUÇÃO:\n"
-        f"--------------------------------------------------------------------------------\n"
-        f"--local: {municipio_slug}\n"
-        f"--spectral-index: {spec_idx}\n"
-        f"--max-index-threshold: {effective_max_index}\n"
-        f"--min-sidewalk-width: {min_sidewalk_width}\n"
-        f"--min-real-sidewalk-width: {min_real_sidewalk_width}\n"
-        f"--sample-distance: {sample_distance}\n"
-        f"--dbscan-radius: {dbscan_radius}\n"
-        f"--focal-window: {focal_window}\n"
-        f"--weight-sidewalk: {weight_sidewalk}\n"
-        f"--weight-post: {weight_post}\n"
-        f"--weight-powerline: {weight_powerline}\n"
-        f"--buffer-poste: {buffer_poste}\n"
-        f"--buffer-fiacao: {buffer_fiacao}\n"
-        f"--buffer-tubulacao: {buffer_tubulacao}\n"
-        f"--buffer-bueiro: {buffer_bueiro}\n"
-        f"--no-export: {not export_maps}\n"
-        f"--export-comparatives: {export_comparatives}\n"
-        f"--custom-vegetation-raster-path: {custom_vegetation_raster_path or 'None'}\n"
-        f"--custom-fused-raster-path: {custom_fused_raster_path or 'None'}\n"
-        f"--custom-sidewalk-vector-path: {custom_sidewalk_vector_path or 'None'}\n"
-        f"--custom-species-csv-path: {custom_species_csv_path or 'None'}\n\n"
-        f"--------------------------------------------------------------------------------\n"
-        f"2. COMANDO EQUIVALENTE DE EXECUÇÃO (CLI):\n"
-        f"--------------------------------------------------------------------------------\n"
-        f"python main.py \\\n"
-        f"  --local {municipio_slug} \\\n"
-        f"  --spectral-index {spec_idx} \\\n"
-        f"{'  --fused-raster-path ' + str(custom_fused_raster_path) + ' \\\n' if custom_fused_raster_path else ''}"
-        f"  --max-index-threshold {effective_max_index} \\\n"
-        f"  --min-sidewalk-width {min_sidewalk_width} \\\n"
-        f"  --min-real-sidewalk-width {min_real_sidewalk_width} \\\n"
-        f"  --sample-distance {sample_distance} \\\n"
-        f"  --dbscan-radius {dbscan_radius} \\\n"
-        f"  --focal-window {focal_window} \\\n"
-        f"  --weight-sidewalk {weight_sidewalk} \\\n"
-        f"  --weight-post {weight_post} \\\n"
-        f"  --weight-powerline {weight_powerline} \\\n"
-        f"  --buffer-poste {buffer_poste} \\\n"
-        f"  --buffer-fiacao {buffer_fiacao} \\\n"
-        f"  --buffer-tubulacao {buffer_tubulacao} \\\n"
-        f"  --buffer-bueiro {buffer_bueiro}"
-        f"{' --no-export' if not export_maps else ''}"
-        f"{' --export-comparatives' if export_comparatives else ''}\n\n"
-        f"--------------------------------------------------------------------------------\n"
-        f"3. INSUMOS RESOLVIDOS PARA ESTA EXECUÇÃO:\n"
-        f"--------------------------------------------------------------------------------\n"
-        + "\n".join(f"{k}: {v}" for k, v in paths.items())
-        + f"\n================================================================================\n"
-    )
-    (run_output_dir / "parametros_execucao.txt").write_text(params_txt_content, encoding="utf-8")
-    (run_output_dir / "run_parameters.txt").write_text(params_txt_content, encoding="utf-8")
-    logger.info(f"Parâmetros da execução e comando CLI salvos em: {run_output_dir / 'parametros_execucao.txt'}")
-
-    logger.info(f"Diretório base de dados: {DATA_DIR}")
-    logger.info(f"Diretório específico do local: {paths['location_dir']}")
-    logger.info(f"Diretório de saída da execução: {run_output_dir}")
-    
-    # Validação dos arquivos essenciais
-    if not paths["raster_tif"]:
-        logger.error(f"Nenhum arquivo raster GeoTIFF (.tif) encontrado em {paths['location_dir']}")
-        sys.exit(1)
-        
-    if not paths["calcada_gpkg"]:
-        logger.error(f"Nenhum arquivo de calçada (.gpkg) encontrado em {paths['location_dir']}")
-        sys.exit(1)
-
-    if not paths["species_csv"]:
-        logger.error(f"Nenhuma tabela de espécies (.csv) encontrada em {paths['location_dir']}")
-        sys.exit(1)
-
-    logger.info(f"Raster base de entrada ({spec_idx}) selecionado: {paths['raster_tif']}")
-    if paths.get("fused_raster_tif"):
-        logger.info(f"Raster fundido de 4 bandas detectado: {paths['fused_raster_tif']}")
-    logger.info(f"Vetor de calçadas selecionado: {paths['calcada_gpkg']}")
-    logger.info(f"Tabela de espécies selecionada: {paths['species_csv']}")
-
-    # Carregamento da tabela de espécies
-    df_species = pd.read_csv(paths["species_csv"])
-    logger.info(f"Base de silvicultura carregada: {len(df_species)} espécies nativas registradas.")
-
-    # -------------------------------------------------------------------------
-    # Etapa 1: Pré-processamento e Normalização do Índice Espectral de Referência
-    # -------------------------------------------------------------------------
-    raw_raster_path = paths["raster_tif"]
-    fused_raster_path = paths.get("fused_raster_tif")
-    indices_output_dir = get_output_dir("01_Indices_Vegetacao")
-
-    # Detecta se há imagem de 4 bandas (RGB + NIR) para cálculo direto com a classe Indice
-    source_4bands_path = None
-    if fused_raster_path and Path(fused_raster_path).exists():
-        try:
-            with rasterio.open(fused_raster_path) as s:
-                if s.count >= 4:
-                    source_4bands_path = Path(fused_raster_path)
-        except Exception:
-            pass
-    elif raw_raster_path and Path(raw_raster_path).exists():
-        try:
-            with rasterio.open(raw_raster_path) as s:
-                if s.count >= 4:
-                    source_4bands_path = Path(raw_raster_path)
-        except Exception:
-            pass
-
-    if source_4bands_path is not None:
-        logger.info(
-            f"Etapa 1: Calculando índice {spec_idx} a partir do raster fundido de 4 bandas "
-            f"({source_4bands_path.name}) via classe Indice..."
-        )
-        calculated_index_path = indices_output_dir / f"{source_4bands_path.stem}_{spec_idx}.tif"
-        calculate_index_from_fused_raster(
-            fused_tif=source_4bands_path,
-            index_name=spec_idx,
-            output_tif=calculated_index_path,
-            red_band=DEFAULT_BAND_RED,
-            nir_band=DEFAULT_BAND_NIR,
-        )
-        normalized_raster_path = preprocess_and_normalize_spectral_raster(
-            input_tif_path=calculated_index_path,
-            output_dir=indices_output_dir,
-            municipio_slug=municipio_slug,
-            spectral_index=spec_idx,
-            overwrite=True,
-        )
-    else:
-        logger.info(
-            f"Etapa 1: Pré-processando raster para índice {spec_idx} "
-            f"a partir de: {raw_raster_path.name if raw_raster_path else 'None'}..."
-        )
-        normalized_raster_path = preprocess_and_normalize_spectral_raster(
-            input_tif_path=raw_raster_path,
-            output_dir=indices_output_dir,
-            municipio_slug=municipio_slug,
-            spectral_index=spec_idx,
-            overwrite=True,
-        )
-
-    # Atualiza paths["raster_tif"] para que todas as etapas seguintes utilizem o raster normalizado gerado
-    paths["raster_tif"] = normalized_raster_path
-    logger.info(f"Etapa 1: Raster normalizado ({spec_idx}) pronto para o workflow: {paths['raster_tif']}")
-
-    # -------------------------------------------------------------------------
-    # Etapa 2: Processamento do Raster de Vegetação e Extração dos Centroides Vagos
-    # -------------------------------------------------------------------------
-    logger.info("Etapa 2: Executando análise automática da largura local das calçadas (width_analysis)...")
-    width_res = analyze_polygon_width(
-        input_path=str(paths["calcada_gpkg"]),
-        sample_distance=sample_distance,
-    )
-    width_pts_gdf = width_res.get("points_gdf")
-
-    logger.info(f"Etapa 2: Processando raster GeoTIFF com índice {spec_idx} (< {effective_max_index}) com L_c local exata...")
-    vagos_gdf = process_ndvi_tif_file(
-        tif_path=str(paths["raster_tif"]),
-        sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
-        max_index_threshold=effective_max_index,
-        min_sidewalk_width=min_sidewalk_width,
-        width_pts_gdf=width_pts_gdf,
-        spectral_index=spec_idx,
-    )
-    
-    if vagos_gdf.empty:
-        logger.warning(f"Nenhum centroide vago atendeu aos critérios iniciais de {spec_idx} e calçada.")
-        return
-
-    logger.info(f"Etapa 2: Aplicando agrupamento por densidade DBSCAN e supressão de vizinhança (raio de {dbscan_radius}m)...")
-    vagos_clustered = cluster_vacant_centroids(vagos_gdf, eps=dbscan_radius, min_samples=1)
-    vagos_gdf = consolidate_cluster_representatives(vagos_clustered, min_distance=dbscan_radius)
-
-    art_vagos = save_candidate_centroids_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
-    logger.info(f"[Etapa 2 Concluída] Artefato físico de centroides consolidados: {art_vagos}")
-
-    output_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"{spec_idx.lower()}_mascarado_{municipio_slug}.tif")
-    export_masked_ndvi_tif(
-        tif_path=str(paths["raster_tif"]),
-        sidewalk_gpkg_path=str(paths["calcada_gpkg"]),
-        output_tif_path=output_tif_path,
-        max_index_threshold=effective_max_index,
-        spectral_index=spec_idx,
-    )
-    # Se o índice for diferente de NDVI, manter cópia legada para ferramentas que esperam ndvi_mascarado
-    if spec_idx != "NDVI":
-        legacy_ndvi_path = str(get_output_dir("01_Pixels_Vagos") / f"ndvi_mascarado_{municipio_slug}.tif")
-        try:
-            import shutil
-            shutil.copy2(output_tif_path, legacy_ndvi_path)
-        except Exception:
-            pass
-
-    logger.info(f"[Etapa 2 Concluída] Artefato físico raster GeoTIFF mascarado: {output_tif_path}")
-
-    # Geração do Mapa Diagnóstico de Prioridade Arbórea e Déficit Vegetal (output local complementar)
-    priority_tif_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}_{spec_idx.lower()}.tif")
-    generate_priority_heatmap_raster(
-        tif_path=str(paths["raster_tif"]),
-        output_tif_path=priority_tif_path,
-        window_size=focal_window,
-    )
-    priority_gpkg_path = str(get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_arborizacao_{municipio_slug}_{spec_idx.lower()}.gpkg")
-    export_priority_heatmap_vector(vagos_gdf, priority_tif_path, priority_gpkg_path)
-
-    # Geração do Raster Específico do Bairro para Cálculo de Estatísticas Radiométricas
-    bairro_gpkg_file = paths.get("bairro_gpkg")
-    if bairro_gpkg_file and Path(bairro_gpkg_file).exists():
-        try:
-            logger.info("Gerando rasters específicos recortados pelo bairro para cálculo de estatísticas radiométricas...")
-            # 1. Raster de vegetação recortado exclusivamente para estatísticas do bairro
-            bairro_veg_stat_path = indices_output_dir / f"{Path(paths['raster_tif']).stem}_bairro_estatisticas.tif"
-            crop_raster_by_polygon(
-                raster_path=paths["raster_tif"],
-                polygon_path=bairro_gpkg_file,
-                output_path=bairro_veg_stat_path,
-                crop=True,
-            )
-
-            # 2. Raster de prioridade recortado exclusivamente pelo bairro
-            bairro_prio_stat_path = get_output_dir("01_Pixels_Vagos") / f"mapa_prioridade_bairro_estatisticas_{municipio_slug}_{spec_idx.lower()}.tif"
-            crop_raster_by_polygon(
-                raster_path=priority_tif_path,
-                polygon_path=bairro_gpkg_file,
-                output_path=bairro_prio_stat_path,
-                crop=True,
-            )
-
-            # 3. Cálculo das estatísticas radiométricas sobre a área exata do bairro
-            rad_stats = compute_radiometric_statistics_from_raster(
-                veg_raster_path=bairro_veg_stat_path,
-                priority_raster_path=bairro_prio_stat_path,
-                municipio_slug=municipio_slug,
-                spectral_index=spec_idx,
-            )
-            rad_json_file = run_output_dir / "estatisticas_radiometricas.json"
-            with open(rad_json_file, "w", encoding="utf-8") as f:
-                json.dump(rad_stats, f, indent=2, ensure_ascii=False)
-
-            logger.runtime(
-                f"[Estatísticas Radiométricas - Bairro {municipio_slug.upper()}] "
-                f"Pixels Válidos: {rad_stats['total_pixels_validos']} | "
-                f"{spec_idx} Médio: {rad_stats['msavi_ndvi_medio']} | "
-                f"Dossel Denso: {rad_stats['dossel_denso_pct']}% | "
-                f"Vazios/Sem Veg: {rad_stats['superficies_sem_vegetacao_pct']}% | "
-                f"Prioridade PI Média: {rad_stats['indice_prioridade_pi_medio']}"
-            )
-        except Exception as e:
-            logger.warning(f"Não foi possível gerar raster específico do bairro para estatísticas: {e}")
-
-    # -------------------------------------------------------------------------
-    # Etapa 3: Cálculo da Métrica Espacial (ME_p) com dados de infraestrutura
-    # -------------------------------------------------------------------------
-    logger.info("Etapa 3: Carregando camadas de infraestrutura cinza e medindo distâncias euclidianas...")
-    
-    # Carregamento de feições reais de postes e fiação com garantia de EPSG:31984
-    postes_gdf = gpd.read_file(paths["postes_gpkg"]).to_crs(DEFAULT_CRS) if paths["postes_gpkg"] else None
-    
-    tensao_gdfs = []
-    if paths["tensao_bt_gpkg"]:
-        tensao_gdfs.append(gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS))
-    if paths["tensao_mt_gpkg"]:
-        tensao_gdfs.append(gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS))
-        
-    fiacao_gdf = pd.concat(tensao_gdfs, ignore_index=True) if tensao_gdfs else None
-
-    # Medição contínua de D_p e D_re
-    d_p_vals = compute_nearest_distance(vagos_gdf, postes_gdf)
-    d_re_vals = compute_nearest_distance(vagos_gdf, fiacao_gdf)
-
-    vagos_gdf["d_p"] = d_p_vals
-    vagos_gdf["d_re"] = d_re_vals
-
-    logger.info("Calculando a fórmula ponderada da Métrica Espacial (ME_p 0 a 100)...")
-    vagos_gdf["me_p"] = [
-        calculate_spatial_metric_value(
-            l_c=row["largura_calcada_m"],
-            d_p=row["d_p"],
-            d_re=row["d_re"],
-            collisions=[1, 1, 1],
-            w1=weight_sidewalk,
-            w2=weight_post,
-            w3=weight_powerline,
-        )
-        for _, row in vagos_gdf.iterrows()
-    ]
-
-    art_metric = save_spatial_metric_artifact(vagos_gdf, municipio_slug, spectral_index=spec_idx)
-    logger.info(f"[Etapa 3 Concluída] Artefato físico: {art_metric}")
-
-    # -------------------------------------------------------------------------
-    # Etapa 4: Matriz de Decisão por Buffers de Exclusão Rígida (2D/3D)
-    # -------------------------------------------------------------------------
-    logger.info("Etapa 4: Gerando buffers de exclusão rígida e aplicando a Matriz de Decisão...")
-    
-    buffers_dict = {}
-    infra_lines_list = []
-    infra_points_list = []
-
-    if postes_gdf is not None and not postes_gdf.empty:
-        buffers_dict["poste"] = generate_exclusion_buffers(postes_gdf, buffer_radius_m=buffer_poste)
-        p_gdf = postes_gdf.copy()
-        p_gdf["tipo_elemento"] = "Poste"
-        infra_points_list.append(p_gdf[["geometry", "tipo_elemento"]])
-
-    if paths.get("bueiro_gpkg"):
-        try:
-            bueiro_gdf = gpd.read_file(paths["bueiro_gpkg"]).to_crs(DEFAULT_CRS)
-            if not bueiro_gdf.empty:
-                buffers_dict["bueiro"] = generate_exclusion_buffers(bueiro_gdf, buffer_radius_m=buffer_bueiro)
-                b_gdf = bueiro_gdf.copy()
-                b_gdf["tipo_elemento"] = "Bueiro"
-                infra_points_list.append(b_gdf[["geometry", "tipo_elemento"]])
-                logger.info(f"Etapa 4: Rede de bueiros/drenagem incorporada com buffer de {buffer_bueiro}m.")
-        except Exception as e:
-            logger.warning(f"Etapa 4: Falha ao carregar bueiros ({paths['bueiro_gpkg']}): {e}")
-
-    if paths.get("tensao_bt_gpkg"):
-        try:
-            bt_gdf = gpd.read_file(paths["tensao_bt_gpkg"]).to_crs(DEFAULT_CRS)
-            if not bt_gdf.empty:
-                bt_copy = bt_gdf.copy()
-                bt_copy["tipo_rede"] = "BT"
-                infra_lines_list.append(bt_copy[["geometry", "tipo_rede"]])
-        except Exception as e:
-            logger.debug(f"Etapa 4: Falha ao carregar fiação BT: {e}")
-
-    if paths.get("tensao_mt_gpkg"):
-        try:
-            mt_gdf = gpd.read_file(paths["tensao_mt_gpkg"]).to_crs(DEFAULT_CRS)
-            if not mt_gdf.empty:
-                mt_copy = mt_gdf.copy()
-                mt_copy["tipo_rede"] = "MT"
-                infra_lines_list.append(mt_copy[["geometry", "tipo_rede"]])
-        except Exception as e:
-            logger.debug(f"Etapa 4: Falha ao carregar fiação MT: {e}")
-
-    if fiacao_gdf is not None and not fiacao_gdf.empty:
-        buffers_dict["fiacao"] = generate_exclusion_buffers(fiacao_gdf, buffer_radius_m=buffer_fiacao)
-
-    if paths.get("agua_gpkg"):
-        try:
-            agua_gdf = gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS)
-            if not agua_gdf.empty:
-                a_copy = agua_gdf.copy()
-                a_copy["tipo_rede"] = "Agua"
-                infra_lines_list.append(a_copy[["geometry", "tipo_rede"]])
-        except Exception as e:
-            logger.debug(f"Etapa 4: Falha ao carregar rede de água: {e}")
-
-    if paths.get("esgoto_gpkg"):
-        try:
-            esgoto_gdf = gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS)
-            if not esgoto_gdf.empty:
-                e_copy = esgoto_gdf.copy()
-                e_copy["tipo_rede"] = "Esgoto"
-                infra_lines_list.append(e_copy[["geometry", "tipo_rede"]])
-        except Exception as e:
-            logger.debug(f"Etapa 4: Falha ao carregar rede de esgoto: {e}")
-
-    if paths.get("esgoto_gpkg") or paths.get("agua_gpkg"):
-        pipe_gdfs = []
-        if paths.get("esgoto_gpkg"):
-            try:
-                pipe_gdfs.append(gpd.read_file(paths["esgoto_gpkg"]).to_crs(DEFAULT_CRS))
-            except Exception:
-                pass
-        if paths.get("agua_gpkg"):
-            try:
-                pipe_gdfs.append(gpd.read_file(paths["agua_gpkg"]).to_crs(DEFAULT_CRS))
-            except Exception:
-                pass
-        if pipe_gdfs:
-            tubulacao_gdf = pd.concat(pipe_gdfs, ignore_index=True)
-            buffers_dict["tubulacao"] = generate_exclusion_buffers(tubulacao_gdf, buffer_radius_m=buffer_tubulacao)
-
-    if paths.get("gas_gpkg"):
-        try:
-            gas_gdf = gpd.read_file(paths["gas_gpkg"]).to_crs(DEFAULT_CRS)
-            if not gas_gdf.empty:
-                buffers_dict["gas"] = generate_exclusion_buffers(gas_gdf, buffer_radius_m=buffer_gas)
-                g_copy = gas_gdf.copy()
-                g_copy["tipo_rede"] = "Gas"
-                infra_lines_list.append(g_copy[["geometry", "tipo_rede"]])
-                logger.info(f"Etapa 4: Rede de gás subterrâneo incorporada com buffer de {buffer_gas}m.")
-        except Exception as e:
-            logger.warning(f"Etapa 4: Falha ao carregar rede de gás ({paths['gas_gpkg']}): {e}")
-
-    infra_lines_gdf = (
-        gpd.GeoDataFrame(pd.concat(infra_lines_list, ignore_index=True), crs=DEFAULT_CRS)
-        if infra_lines_list
-        else None
-    )
-    infra_points_gdf = (
-        gpd.GeoDataFrame(pd.concat(infra_points_list, ignore_index=True), crs=DEFAULT_CRS)
-        if infra_points_list
-        else None
-    )
-
-    evaluated_gdf = apply_decision_matrix_exclusions(vagos_gdf, buffers_dict)
-    art_matriz = save_decision_matrix_artifact(
-        centroids_gdf=evaluated_gdf,
-        buffers_dict=buffers_dict,
-        municipio_slug=municipio_slug,
-        spectral_index=spec_idx,
-        infra_lines_gdf=infra_lines_gdf,
-        infra_points_gdf=infra_points_gdf,
-    )
-    logger.info(f"[Etapa 4 Concluída] Artefato físico: {art_matriz}")
-
-    # -------------------------------------------------------------------------
-    # Etapa 5: Seleção Botânica Automatizada por Município e Ranqueamento
-    # -------------------------------------------------------------------------
-    logger.info("Etapa 5: Selecionando a Espécie Ideal nativa regional para cada cova viável...")
-    final_gdf = select_best_species_for_centroids(evaluated_gdf, df_species)
-    art_especies = save_species_selection_artifact(final_gdf, municipio_slug, spectral_index=spec_idx)
-    aptas_count = int((final_gdf["qtd_especies_aptas"] > 0).sum())
-    top_dist = dict(final_gdf["especie_recomendada"].dropna().value_counts().head(5))
-    logger.info(
-        f"[Etapa 5 Concluída] {aptas_count} covas com espécies aptas. Top 5 recomendadas: {top_dist}. Artefatos: {art_especies}"
-    )
-
-
-    # -------------------------------------------------------------------------
-    # Exportação Não-Intrusiva de Artefatos Cartográficos em Imagem PNG (300 DPI)
-    # -------------------------------------------------------------------------
-    active_params = {
-        "spectral_index": spec_idx,
-        "raster_tif_path": str(paths["raster_tif"]) if paths.get("raster_tif") else None,
-        "calcada_gpkg_path": str(paths["calcada_gpkg"]) if paths.get("calcada_gpkg") else None,
-        "max_index_threshold": effective_max_index,
-        "max_ndvi": effective_max_index,
-        "min_sidewalk_width": f"{min_sidewalk_width}m",
-        "sample_distance": f"{sample_distance}m",
-        "dbscan_radius": f"{dbscan_radius}m",
-        "focal_window": focal_window,
-        "pesos": f"({weight_sidewalk}, {weight_post}, {weight_powerline})",
-        "buffers": f"(poste:{buffer_poste}m, fiação:{buffer_fiacao}m, tubo:{buffer_tubulacao}m, gás:{buffer_gas}m, bueiro:{buffer_bueiro}m)",
-    }
-    export_all_pipeline_stage_maps(
-        municipio_slug=municipio_slug,
-        export_enabled=export_maps,
-        pipeline_params=active_params,
-        export_comparatives=export_comparatives,
-        bairro_gpkg_path=paths.get("bairro_gpkg"),
-    )
-
-    aptos_count = len(final_gdf[final_gdf["me_p"] > 0])
-    logger.runtime(
-        f"=== PIPELINE CONCLUÍDO PARA {municipio_slug.upper()}: "
-        f"{aptos_count}/{len(final_gdf)} centroides aptos com espécies atribuídas. ==="
-    )
-
-    # -------------------------------------------------------------------------
-    # Estatísticas e Métricas Lineares da Malha de Calçadas Urbanas
-    # -------------------------------------------------------------------------
-    try:
-        width_pts = width_res.get("points_gdf") if "width_res" in locals() and isinstance(width_res, dict) else None
-        centerline_gdf = width_res.get("centerline_gdf") if "width_res" in locals() and isinstance(width_res, dict) else None
-        sidewalk_stats = compute_sidewalk_statistics(
-            pts_gdf=width_pts,
-            centerline_gdf=centerline_gdf,
-            calcada_gdf=paths.get("calcada_gpkg"),
-            min_real_width=min_real_sidewalk_width,
-            min_accessible_width=min_sidewalk_width,
-            sample_distance=sample_distance,
-        )
-        export_sidewalk_statistics_artifacts(
-            stats=sidewalk_stats,
-            output_dir=run_output_dir,
-            municipio_slug=municipio_slug,
-        )
-        stats_table_text = format_statistics_table(sidewalk_stats, municipio_slug=municipio_slug)
-        logger.runtime("\n" + stats_table_text)
-
-        # Anexar ao arquivo de parâmetros de execução
-        for p_name in ("parametros_execucao.txt", "run_parameters.txt"):
-            p_file = run_output_dir / p_name
-            if p_file.exists():
-                with open(p_file, "a", encoding="utf-8") as f:
-                    f.write("\n\n" + stats_table_text + "\n")
-    except Exception as e:
-        logger.warning(f"Falha ao consolidar estatísticas de calçadas: {e}")
-
-    if export_statistics:
-        try:
-            logger.runtime("=== EXECUTANDO CONSOLIDAÇÃO GERAL DE ESTATÍSTICAS E GERAÇÃO DE LATEX ===")
-            executar_consolidacao(output_root=OUTPUT_DIR)
-        except Exception as e:
-            logger.warning(f"Falha ao executar consolidação de estatísticas: {e}")
-
-    set_run_output_context(None)
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Pipeline arbo-process de Seleção Arbórea (ENV + CLI Overrides)")
     parser.add_argument(
         "--local",
         "--municipio",
@@ -833,7 +133,6 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--max-index-threshold",
-        "--max-index-treshold",
         "--max-vegetation-threshold",
         "--max-ndvi",
         dest="max_index_threshold",
@@ -851,7 +150,7 @@ if __name__ == "__main__":
         "--min-real-sidewalk-width",
         type=float,
         default=SIDEWALK_MIN_REAL_WIDTH,
-        help=f"Largura mínima de calçada real em metros (padrão {SIDEWALK_MIN_REAL_WIDTH}m, abaixo disso é desconsiderada como calçada inexistente/virtual)",
+        help=f"Largura mínima de calçada real em metros (padrão {SIDEWALK_MIN_REAL_WIDTH}m)",
     )
     parser.add_argument(
         "--sample-distance",
@@ -938,6 +237,31 @@ if __name__ == "__main__":
         help="Executa apenas a geração dos painéis comparativos consolidados de todas as áreas e sai",
     )
     parser.add_argument(
+        "--from-stage",
+        type=int,
+        choices=[1, 2, 3, 4, 5],
+        default=1,
+        help="Estágio inicial de processamento (padrão: 1, ponta a ponta). Se > 1, retoma artefatos de estágios anteriores.",
+    )
+    parser.add_argument(
+        "--resume-run",
+        type=str,
+        default=None,
+        help="Caminho para pasta de uma execução prévia para retomada de artefatos.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        default=True,
+        help="Sobrescreve rasters pré-processados existentes (padrão: True).",
+    )
+    parser.add_argument(
+        "--no-overwrite",
+        action="store_false",
+        dest="overwrite",
+        help="Reutiliza rasters e artefatos existentes sem recalcular do zero.",
+    )
+    parser.add_argument(
         "--export-statistics",
         action="store_true",
         default=EXPORT_STATISTICS_LATEX,
@@ -949,6 +273,12 @@ if __name__ == "__main__":
         default=False,
         help="Executa apenas a consolidação das estatísticas das últimas execuções e preenchimento de LaTeX e sai",
     )
+    return parser
+
+
+def main() -> None:
+    """Função principal CLI."""
+    parser = create_cli_parser()
     args = parser.parse_args()
 
     if args.only_comparatives:
@@ -966,28 +296,42 @@ if __name__ == "__main__":
         logger.runtime("=== CONSOLIDAÇÃO FINALIZADA COM SUCESSO ===")
         sys.exit(0)
 
-    run_pipeline(
-        municipio_slug=args.local,
-        spectral_index=args.spectral_index,
-        custom_vegetation_raster_path=args.custom_vegetation_raster_path,
-        custom_fused_raster_path=args.custom_fused_raster_path,
-        custom_sidewalk_vector_path=args.custom_sidewalk_vector_path,
-        custom_species_csv_path=args.custom_species_csv_path,
-        max_index_threshold=args.max_index_threshold,
-        min_sidewalk_width=args.min_sidewalk_width,
-        min_real_sidewalk_width=args.min_real_sidewalk_width,
-        sample_distance=args.sample_distance,
-        dbscan_radius=args.dbscan_radius,
-        focal_window=args.focal_window,
-        weight_sidewalk=args.weight_sidewalk,
-        weight_post=args.weight_post,
-        weight_powerline=args.weight_powerline,
-        buffer_poste=args.buffer_poste,
-        buffer_fiacao=args.buffer_fiacao,
-        buffer_tubulacao=args.buffer_tubulacao,
-        buffer_gas=args.buffer_gas,
-        buffer_bueiro=args.buffer_bueiro,
-        export_maps=args.export_maps,
-        export_comparatives=args.export_comparatives,
-        export_statistics=args.export_statistics,
-    )
+    try:
+        run_pipeline(
+            municipio_slug=args.local,
+            spectral_index=args.spectral_index,
+            custom_vegetation_raster_path=args.custom_vegetation_raster_path,
+            custom_fused_raster_path=args.custom_fused_raster_path,
+            custom_sidewalk_vector_path=args.custom_sidewalk_vector_path,
+            custom_species_csv_path=args.custom_species_csv_path,
+            max_index_threshold=args.max_index_threshold,
+            min_sidewalk_width=args.min_sidewalk_width,
+            min_real_sidewalk_width=args.min_real_sidewalk_width,
+            sample_distance=args.sample_distance,
+            dbscan_radius=args.dbscan_radius,
+            focal_window=args.focal_window,
+            weight_sidewalk=args.weight_sidewalk,
+            weight_post=args.weight_post,
+            weight_powerline=args.weight_powerline,
+            buffer_poste=args.buffer_poste,
+            buffer_fiacao=args.buffer_fiacao,
+            buffer_tubulacao=args.buffer_tubulacao,
+            buffer_gas=args.buffer_gas,
+            buffer_bueiro=args.buffer_bueiro,
+            export_maps=args.export_maps,
+            export_comparatives=args.export_comparatives,
+            export_statistics=args.export_statistics,
+            from_stage=args.from_stage,
+            resume_run=args.resume_run,
+            overwrite=args.overwrite,
+        )
+    except MissingInputError as exc:
+        logger.error(f"Erro de entrada: {exc}")
+        sys.exit(1)
+    except PipelineExecutionError as exc:
+        logger.error(f"Erro na execução do pipeline: {exc}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

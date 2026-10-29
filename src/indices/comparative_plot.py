@@ -15,14 +15,12 @@ from pathlib import Path
 from typing import Sequence
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
-from matplotlib.patches import Patch
 import numpy as np
 
 from src.indices.base import IndexResult
 from src.indices.statistics import IndexAreaStats
 from src.indices.visualizer import (
     CLASS_LABELS,
-    CLASS_SHORT_LABELS,
     apply_ghost_pixels,
     get_class_hex_colors,
     get_rdylgn_5_colormap,
@@ -125,7 +123,7 @@ def render_comparative_figure(
 
         plot_matrix = apply_ghost_pixels(res.normalized_array)
 
-        im = ax.imshow(
+        ax.imshow(
             plot_matrix,
             cmap=cmap,
             norm=norm,

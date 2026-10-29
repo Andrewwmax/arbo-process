@@ -1,4 +1,3 @@
-import pytest
 from src.metrics.spatial_metric import calculate_spatial_metric_value
 
 

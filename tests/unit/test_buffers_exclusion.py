@@ -5,7 +5,7 @@ from src.decision_matrix.buffers_exclusion import (
     generate_exclusion_buffers,
     apply_decision_matrix_exclusions,
 )
-from src.config import BUFFER_POSTE_M, BUFFER_FIACAO_M
+from src.config import BUFFER_POSTE_M
 
 
 def test_generate_exclusion_buffers():

@@ -19,13 +19,12 @@ Arquitetura:
 """
 
 from __future__ import annotations
+import warnings
 
 from enum import Enum
 from pathlib import Path
 from typing import (
-    Any,
     Dict,
-    Iterable,
     List,
     Literal,
     Optional,
@@ -40,6 +39,8 @@ import matplotlib.colors as mcolors
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
+
+from src.config import RANDOM_SEED
 
 try:
     import geopandas as gpd
@@ -150,7 +151,7 @@ class EnvironmentalMapScale:
         self.norm: Optional[mcolors.Normalize] = None
 
         # Histórico de datasets e valores para percentil
-        self.registered_maps: Dict[str, Dict[str, Any]] = {}
+        self.registered_maps: Dict[str, Dict[str, object]] = {}
         self._raw_samples: List[np.ndarray] = []
         self._is_built: bool = False
 
@@ -283,7 +284,7 @@ class EnvironmentalMapScale:
         # Armazena amostra para percentis agregados caso necessário
         if self.mode == ScaleMode.PERCENTILE:
             if len(arr_clean) > 500_000:
-                sample = np.random.choice(arr_clean, size=200_000, replace=False)
+                sample = np.random.default_rng(RANDOM_SEED).choice(arr_clean, size=200_000, replace=False)
                 self._raw_samples.append(sample)
             else:
                 self._raw_samples.append(arr_clean)
@@ -302,7 +303,16 @@ class EnvironmentalMapScale:
         return self.add_data(data=data, name=name, column=column, nodata=nodata)
 
     def calculate_scale(self) -> Tuple[float, float]:
-        """Calcula os limites e constrói a escala. Retorna (global_min, global_max)."""
+        """
+        Calcula os limites e constrói a escala. Retorna (global_min, global_max).
+
+        DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+        """
+        warnings.warn(
+            "calculate_scale está DEPRECIADO e será removido em versão futura.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.build()
         if self.global_min is None or self.global_max is None:
             return (0.0, 1.0)
@@ -348,13 +358,13 @@ class EnvironmentalMapScale:
         )
         return self
 
-    def normalize(self, data: Any) -> Any:
+    def normalize(self, data: object) -> object:
         """Aplica a normalização institucional [0, 1] aos dados fornecidos."""
         if not self._is_built or self.norm is None:
             self.build()
         return self.norm(data)
 
-    def color(self, data: Any) -> Any:
+    def color(self, data: object) -> object:
         """Converte uma matriz ou valor numérico em cores RGBA compatíveis com a escala global."""
         if not self._is_built or self.norm is None:
             self.build()
@@ -397,7 +407,7 @@ class EnvironmentalMapScale:
         pad: float = 0.04,
         aspect: float = 20,
         cax: Optional[plt.Axes] = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> mpl.colorbar.Colorbar:
         """
         Adiciona uma Colorbar cartográfica elegante e normatizada aos eixos ou à figura.
@@ -414,7 +424,7 @@ class EnvironmentalMapScale:
             target_ax = ax_or_fig
             fig = target_ax.figure
 
-        cbar_kwargs: Dict[str, Any] = {
+        cbar_kwargs: Dict[str, object] = {
             "orientation": orientation,
             "shrink": shrink,
             "fraction": fraction,
@@ -478,7 +488,7 @@ class EnvironmentalMapScale:
 
         return cbar
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> Dict[str, object]:
         """Retorna resumo dos parâmetros e dos mapas cadastrados."""
         if not self._is_built:
             self.build()
@@ -517,7 +527,7 @@ class EnvironmentalMap:
         bounds: Optional[Tuple[float, float, float, float]] = None,
         crs: str = "EPSG:31984",
         column: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: Optional[Dict[str, object]] = None,
     ) -> None:
         """
         Inicializa o mapa individual.
@@ -635,8 +645,8 @@ class EnvironmentalMap:
         add_colorbar: bool = False,
         cbar_label: Optional[str] = None,
         square_aspect: bool = True,
-        **plot_kwargs: Any,
-    ) -> Any:
+        **plot_kwargs: object,
+    ) -> object:
         """
         Renderiza o mapa nos eixos fornecidos respeitando a normalização global da escala
         e garantindo dimensões e aspecto estritamente quadrados.
@@ -733,7 +743,7 @@ class EnvironmentalMap:
 
         return im
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> Dict[str, object]:
         """Retorna resumo estatístico e metadados do mapa."""
         return {
             "name": self.name,
@@ -799,7 +809,7 @@ class MapCollection:
         bounds: Optional[Tuple[float, float, float, float]] = None,
         crs: str = "EPSG:31984",
         column: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: Optional[Dict[str, object]] = None,
     ) -> EnvironmentalMap:
         """
         Adiciona um mapa à coleção e registra seus dados na escala global compartilhada.
@@ -829,7 +839,16 @@ class MapCollection:
         return self.scale.build()
 
     def get_map(self, name: str) -> Optional[EnvironmentalMap]:
-        """Recupera um mapa pelo nome."""
+        """
+        Recupera um mapa pelo nome.
+
+        DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
+        """
+        warnings.warn(
+            "get_map está DEPRECIADO e será removido em versão futura.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return self.maps.get(name)
 
     def plot_grid(
@@ -963,7 +982,7 @@ class MapCollection:
 
         return fig, axes, cbar
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> Dict[str, object]:
         """Resumo completo da coleção e escala compartilhada."""
         return {
             "collection_name": self.name,

@@ -16,14 +16,6 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "matplotlib>=3.8.0",
     "matplotlib-scalebar>=0.8.0",
-    "gdal==3.4.1",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=9.1.1",
-    "pytest-cov>=7.1.0",
-    "ruff>=0.3.0",
 ]
 
 [build-system]
@@ -39,4 +31,7 @@ pythonpath = ["src"]
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.3.0",
+    "vulture>=2.11",
 ]

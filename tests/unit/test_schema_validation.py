@@ -3,6 +3,7 @@ import geopandas as gpd
 from shapely.geometry import Point, Polygon
 from src.validation.schema_validator import (
     validate_crs,
+    ensure_metric_crs,
     sanitize_geometries,
     validate_required_columns,
 )
@@ -21,6 +22,27 @@ def test_validate_crs_failure():
     gdf_wrongcrs = gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
     with pytest.raises(ValueError, match="CRS incorreto"):
         validate_crs(gdf_wrongcrs, expected_crs="EPSG:31984")
+
+    # CRS geográfico igual ao esperado: deve falhar na guarda métrica/projetada
+    with pytest.raises(ValueError, match="CRS não métrico/projetado"):
+        validate_crs(gdf_wrongcrs, expected_crs="EPSG:4326")
+
+
+def test_ensure_metric_crs():
+    # 1. Sem CRS: erro
+    gdf_nocrs = gpd.GeoDataFrame(geometry=[Point(0, 0)])
+    with pytest.raises(ValueError, match="CRS ausente"):
+        ensure_metric_crs(gdf_nocrs, expected_crs="EPSG:31984")
+
+    # 2. CRS geográfico reprojeta para UTM (projetado)
+    gdf_geo = gpd.GeoDataFrame(geometry=[Point(-40.3, -20.3)], crs="EPSG:4326")
+    projected = ensure_metric_crs(gdf_geo, expected_crs="EPSG:31984")
+    assert projected.crs.to_string() == "EPSG:31984"
+    assert projected.crs.is_projected
+
+    # 3. Target CRS não métrico: erro
+    with pytest.raises(ValueError, match="CRS resultante não é métrico"):
+        ensure_metric_crs(gdf_geo, expected_crs="EPSG:4326")
 
 
 def test_sanitize_geometries():

@@ -2,7 +2,6 @@
 Testes unitários para o motor de classificação e seleção botânica (src/species_selection/botanical_engine.py).
 """
 
-import pytest
 import pandas as pd
 import numpy as np
 
@@ -248,5 +247,97 @@ def test_select_best_species_for_centroids_enrichment():
     assert cova2["lista_especies_aptas"] == ""
     assert cova2["especie_opcao_1"] is None
     assert cova2["especie_recomendada"] is None
+
+
+def test_safe_distance_and_sentinels():
+    from src.species_selection.botanical_engine import _safe_distance, classify_compliant_species_for_site
+    from src.config import SENTINEL_BOTANICAL_DISTANCE
+
+    # Safe distance handles None, NaN, inf, valid floats
+    assert _safe_distance(None) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(np.nan) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(float("nan")) == SENTINEL_BOTANICAL_DISTANCE
+    assert _safe_distance(np.inf) == np.inf
+    assert _safe_distance(12.5) == 12.5
+    assert _safe_distance("invalid") == SENTINEL_BOTANICAL_DISTANCE
+
+    # classify_compliant_species_for_site handles missing or NaN largura_calcada_m via fallback
+    sp_df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Spec 1"],
+        "identificacao_nome_popular": ["Pop 1"],
+        "dimensoes_altura_maxima_comum_m": [4.0],
+        "dimensoes_dap_maximo_diametro_cm": [20.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante"],
+        "morfologia_formato_da_copa": ["Colunar"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia"],
+        "seguranca_presenca_de_espinhos_aculeos": [False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa"],
+        "fruto_comprimento_do_fruto_mm": ["20"],
+    })
+    # Sem largura informada: adota IDEAL_SIDEWALK_WIDTH (2.5) e não descarta
+    res = classify_compliant_species_for_site(sp_df, {"fiacao_presente": False})
+    assert len(res) == 1
+
+
+def test_c3_wiring_pipe_drainage_rules_triggered_on_viable_centroids():
+    """Garante que as regras 2 (fiação), 3 (tubulação) e 8 (bueiro) são acionadas em centroides viáveis (C3)."""
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from src.species_selection.botanical_engine import select_best_species_for_centroids
+
+    species = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Pequena Pivotante Perene", "Grande Superficial Caduca"],
+        "identificacao_nome_popular": ["Árvore A", "Árvore B"],
+        "dimensoes_altura_maxima_comum_m": [4.0, 15.0],
+        "dimensoes_dap_maximo_diametro_cm": [20.0, 30.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante", "Superficial"],
+        "morfologia_formato_da_copa": ["Colunar", "Colunar"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia", "Caducifolia"],
+        "seguranca_presenca_de_espinhos_aculeos": [False, False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa", "Baixa"],
+        "fruto_comprimento_do_fruto_mm": ["20", "20"],
+    })
+
+    # Centroide viável (me_p > 0), sem colisão direta (colisao_* = 1), mas dentro do raio de influência:
+    # d_re = 2.0 (<= RAIO_PRESENCA_FIACAO_M=3.0) -> ativa regra 2 (porte <= 5m)
+    # d_tubulacao = 1.5 (< DIST_MIN_TUBULACAO_RAIZ_M=2.0) -> ativa regra 3 (raiz pivotante)
+    # d_bueiro = 3.0 (< BUFFER_BUEIRO_M=5.0) -> ativa regra 8 (perenifólia)
+    centroids = gpd.GeoDataFrame({
+        "me_p": [70.0],
+        "largura_calcada_m": [2.5],
+        "colisao_fiacao": [1],
+        "colisao_tubulacao": [1],
+        "colisao_bueiro": [1],
+        "d_re": [2.0],
+        "d_tubulacao": [1.5],
+        "d_bueiro": [3.0],
+        "fiacao_presente": [True],
+        "tubulacao_proxima": [True],
+        "bueiro_proximo": [True],
+    }, geometry=[Point(0, 0)], crs="EPSG:31984")
+
+    res = select_best_species_for_centroids(centroids, species)
+    assert res.iloc[0]["qtd_especies_aptas"] == 1
+    assert res.iloc[0]["especie_recomendada"] == "Árvore A"
+    assert "Grande Superficial Caduca" not in res.iloc[0]["lista_especies_aptas"]
+
+    # Caso em que apenas as distâncias numéricas são passadas (sem as colunas booleanas pré-calculadas)
+    centroids_dist_only = gpd.GeoDataFrame({
+        "me_p": [70.0],
+        "largura_calcada_m": [2.5],
+        "colisao_fiacao": [1],
+        "colisao_tubulacao": [1],
+        "colisao_bueiro": [1],
+        "d_re": [2.0],
+        "d_tubulacao": [1.5],
+        "d_bueiro": [3.0],
+    }, geometry=[Point(0, 0)], crs="EPSG:31984")
+
+    res2 = select_best_species_for_centroids(centroids_dist_only, species)
+    assert res2.iloc[0]["qtd_especies_aptas"] == 1
+    assert res2.iloc[0]["especie_recomendada"] == "Árvore A"
+    assert "Grande Superficial Caduca" not in res2.iloc[0]["lista_especies_aptas"]
+
+
 
 

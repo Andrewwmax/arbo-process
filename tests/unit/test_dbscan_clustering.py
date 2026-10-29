@@ -1,4 +1,3 @@
-import pytest
 import geopandas as gpd
 from shapely.geometry import Point
 from src.preprocessing.spatial_clustering import (

@@ -6,15 +6,16 @@ e a tabela de espécies nativas do município correspondente, aplicando as 5 reg
 e ranqueando a Espécie Ideal.
 """
 
+import warnings
 import re
-from typing import Dict, Any, List, Optional, Tuple, Union
+from typing import Dict, Optional, Tuple
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import geopandas as gpd
 
+from src.io.artifact_store import get_artifact_path
 from src.config import (
-    get_output_dir,
     MIN_SIDEWALK_WIDTH,
     MAX_TREE_HEIGHT_UNDER_WIRING,
     VALID_ROOT_TYPES,
@@ -22,13 +23,30 @@ from src.config import (
     EXCLUDED_FOLIAGE_NEAR_DRAIN,
     SCORE_BONUS_FAUNA,
     SCORE_BONUS_GROWTH,
+    LIMIAR_MIN_FIACAO,
+    RAIO_PRESENCA_FIACAO_M,
+    BUFFER_BUEIRO_M,
+    DIST_MIN_TUBULACAO_RAIZ_M,
+    SENTINEL_BOTANICAL_DISTANCE,
+    IDEAL_SIDEWALK_WIDTH,
 )
 from src.logs.the_logger import get_app_logger
 
 logger = get_app_logger()
 
 
-def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
+def _safe_distance(val: object, default: float = SENTINEL_BOTANICAL_DISTANCE) -> float:
+    """Extrai distância de forma segura tratando None, NaN e inf."""
+    if val is None:
+        return default
+    try:
+        fval = float(val)
+        return default if np.isnan(fval) else fval
+    except (ValueError, TypeError):
+        return default
+
+
+def parse_numeric_value(val: object, take_max: bool = True) -> Optional[float]:
     """
     Extrai determinísticamente um valor numérico de strings, faixas ou números escalares.
     Exemplos:
@@ -55,27 +73,27 @@ def parse_numeric_value(val: Any, take_max: bool = True) -> Optional[float]:
     return max(numbers) if take_max else min(numbers)
 
 
-def parse_fruit_length_mm(val: Any) -> Optional[float]:
+def parse_fruit_length_mm(val: object) -> Optional[float]:
     """Extrai o comprimento máximo do fruto em milímetros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_bifurcation_height_m(val: Any) -> Optional[float]:
+def parse_bifurcation_height_m(val: object) -> Optional[float]:
     """Extrai a altura mínima da primeira bifurcação em metros."""
     return parse_numeric_value(val, take_max=False)
 
 
-def parse_dap_cm(val: Any) -> Optional[float]:
+def parse_dap_cm(val: object) -> Optional[float]:
     """Extrai o diâmetro máximo do tronco (DAP) em centímetros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_tree_height_m(val: Any) -> Optional[float]:
+def parse_tree_height_m(val: object) -> Optional[float]:
     """Extrai a altura máxima comum da árvore em metros."""
     return parse_numeric_value(val, take_max=True)
 
 
-def parse_boolean_flag(val: Any) -> bool:
+def parse_boolean_flag(val: object) -> bool:
     """Converte valores booleanos, numéricos ou textuais para booleano seguro."""
     if val is None or pd.isna(val):
         return False
@@ -87,7 +105,7 @@ def parse_boolean_flag(val: Any) -> bool:
     return s in ("true", "1", "sim", "s", "yes", "t", "presente")
 
 
-def parse_pruning_tolerance(val: Any) -> float:
+def parse_pruning_tolerance(val: object) -> float:
     """Normaliza a tolerância à poda para um valor numérico de 0 a 5."""
     if val is None or pd.isna(val):
         return 0.0
@@ -113,7 +131,7 @@ def parse_pruning_tolerance(val: Any) -> float:
 
 def classify_compliant_species_for_site(
     df_species: pd.DataFrame,
-    site_params: Dict[str, Any],
+    site_params: Dict[str, object],
 ) -> pd.DataFrame:
     """
     Classificador multicritério botânico que avalia integralmente as 8 regras
@@ -130,39 +148,53 @@ def classify_compliant_species_for_site(
     if df_species.empty:
         return df_species
 
-    largura_calcada = float(site_params.get("largura_calcada_m", 2.5))
+    largura_val = site_params.get("largura_calcada_m")
+    if largura_val is None or (isinstance(largura_val, float) and np.isnan(largura_val)):
+        logger.warning(
+            f"largura_calcada_m não fornecida em site_params; adotando fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
+        largura_calcada = IDEAL_SIDEWALK_WIDTH
+    else:
+        largura_calcada = float(largura_val)
 
-    # 1. Regra 1: Acessibilidade Mínima da Calçada
+    # 1. Regra 1: Acessibilidade Mínima da Calçada (NBR 9050: faixa livre de pedestres >= 1.50m)
+    # Calçadas abaixo de MIN_SIDEWALK_WIDTH são inaptas a qualquer plantio para assegurar trânsito livre.
     if largura_calcada < MIN_SIDEWALK_WIDTH:
         return pd.DataFrame(columns=df_species.columns)
 
     # Parâmetros de contexto físico do sítio
+    # d_re <= RAIO_PRESENCA_FIACAO_M (3.0m): raio de influência onde a rede aérea restringe o porte vertical
+    d_re_val = _safe_distance(site_params.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
     fiacao = bool(
         site_params.get("fiacao_presente", False)
         or site_params.get("colisao_fiacao", 1) == 0
-        or float(site_params.get("d_re", 99.0)) < 1.5
+        or d_re_val <= RAIO_PRESENCA_FIACAO_M
     )
+    # d_tub < DIST_MIN_TUBULACAO_RAIZ_M (2.0m): proximidade a tubulações subterrâneas que restringe raízes agressivas
+    d_tub_val = _safe_distance(site_params.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
     tubulacao = bool(
         site_params.get("tubulacao_proxima", False)
         or site_params.get("colisao_tubulacao", 1) == 0
         or site_params.get("colisao_gas", 1) == 0
-        or float(site_params.get("d_tubulacao", 99.0)) < 2.0
+        or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
     )
+    # d_bueiro < BUFFER_BUEIRO_M (1.5m / 5.0m macro): proximidade a dispositivos de drenagem pluvial
+    d_bueiro_val = _safe_distance(site_params.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
     bueiro = bool(
         site_params.get("bueiro_proximo", False)
-        or float(site_params.get("d_bueiro", 99.0)) < 5.0
+        or d_bueiro_val < BUFFER_BUEIRO_M
     )
 
     keep_indices = []
 
     for idx, row in df_species.iterrows():
-        # 2. Regra 2: Conflito com Fiação Aérea
+        # 2. Regra 2: Conflito com Fiação Aérea (NBR 15688 / Concessionárias: altura máxima 5.0m sob condutores)
         if fiacao:
             h_max = parse_tree_height_m(row.get("dimensoes_altura_maxima_comum_m"))
             if h_max is not None and h_max > MAX_TREE_HEIGHT_UNDER_WIRING:
                 continue
 
-        # 3. Regra 3: Redes Subterrâneas e Agressividade Radicular
+        # 3. Regra 3: Redes Subterrâneas e Agressividade Radicular (restringe a VALID_ROOT_TYPES: pivotantes/profundas)
         if tubulacao and "infraestrutura_tipo_de_raiz" in row:
             tipo_raiz = str(row.get("infraestrutura_tipo_de_raiz", "")).strip()
             if tipo_raiz and tipo_raiz not in VALID_ROOT_TYPES:
@@ -221,11 +253,18 @@ def classify_compliant_species_for_site(
     return df_species.loc[keep_indices].copy()
 
 
-def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, Any]) -> pd.DataFrame:
+def filter_species_for_site(df_species: pd.DataFrame, site_params: Dict[str, object]) -> pd.DataFrame:
     """
     Aplica as regras de associação lógica para selecionar espécies aptas a um local específico.
     Mantido para total retrocompatibilidade, delegando ao classificador multicritério.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "filter_species_for_site está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     return classify_compliant_species_for_site(df_species, site_params)
 
 
@@ -334,20 +373,36 @@ def select_best_species_for_centroids(
     result_gdf["especie_segunda_opcao"] = None
     result_gdf["score_ranking_especie"] = 0
 
-    cache: Dict[Tuple[bool, bool, bool, float], Dict[str, Any]] = {}
+    cache: Dict[Tuple[bool, bool, bool, float], Dict[str, object]] = {}
 
     for idx, row in result_gdf.iterrows():
         if row.get("me_p", 0.0) <= 0.0:
             continue
 
-        fiacao = bool(row.get("colisao_fiacao", 1) == 0 or row.get("d_re", 99.0) < 1.5)
-        tubulacao = bool(
-            row.get("colisao_tubulacao", 1) == 0
-            or row.get("colisao_gas", 1) == 0
-            or row.get("d_tubulacao", 99.0) < 2.0
+        d_re_val = _safe_distance(row.get("d_re", SENTINEL_BOTANICAL_DISTANCE))
+        fiacao = bool(
+            row.get("fiacao_presente", False)
+            or row.get("colisao_fiacao", 1) == 0
+            or d_re_val <= RAIO_PRESENCA_FIACAO_M
         )
-        bueiro = bool(row.get("d_bueiro", 99.0) < 5.0)
-        calcada_w = round(float(row.get("largura_calcada_m", 2.5)), 1)
+        d_tub_val = _safe_distance(row.get("d_tubulacao", SENTINEL_BOTANICAL_DISTANCE))
+        tubulacao = bool(
+            row.get("tubulacao_proxima", False)
+            or row.get("colisao_tubulacao", 1) == 0
+            or row.get("colisao_gas", 1) == 0
+            or d_tub_val < DIST_MIN_TUBULACAO_RAIZ_M
+        )
+        d_bueiro_val = _safe_distance(row.get("d_bueiro", SENTINEL_BOTANICAL_DISTANCE))
+        bueiro = bool(
+            row.get("bueiro_proximo", False)
+            or d_bueiro_val < BUFFER_BUEIRO_M
+        )
+
+        calcada_val = row.get("largura_calcada_m")
+        if calcada_val is None or (isinstance(calcada_val, float) and np.isnan(calcada_val)):
+            calcada_w = IDEAL_SIDEWALK_WIDTH
+        else:
+            calcada_w = round(float(calcada_val), 1)
 
         cache_key = (fiacao, tubulacao, bueiro, calcada_w)
 
@@ -423,22 +478,35 @@ def select_best_species_for_centroids(
 def save_species_selection_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
 ) -> str:
     """
     Salva os artefatos físicos GeoPackage (.gpkg) e CSV (.csv) para a Etapa 5.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    output_dir_path = Path(output_dir) if output_dir else get_output_dir("04_Selecao_Especies")
-    
-    gpkg_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.gpkg"
-    csv_path = output_dir_path / f"especies_selecionadas_{municipio_slug}{idx_suffix}.csv"
+    gpkg_path = get_artifact_path(
+        stage="especies",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".gpkg",
+        base_dir=output_dir,
+    )
+    csv_path = get_artifact_path(
+        stage="especies",
+        municipio_slug=municipio_slug,
+        spectral_index=spectral_index,
+        ext=".csv",
+        base_dir=output_dir,
+    )
     
     gdf.to_file(gpkg_path, driver="GPKG", layer="covas_especies_recomendadas")
     
     df_export = pd.DataFrame(gdf.drop(columns=["geometry"]))
     df_export.to_csv(csv_path, index=False, encoding="utf-8-sig")
+    if output_dir is not None:
+        direct_csv = Path(output_dir) / csv_path.name
+        if direct_csv != csv_path:
+            df_export.to_csv(direct_csv, index=False, encoding="utf-8-sig")
     
     logger.info(f"Artefatos finais de Seleção de Espécies salvos: {gpkg_path} e {csv_path}")
     return str(gpkg_path)

@@ -5,12 +5,12 @@ Calcula automaticamente a largura local de polígonos a partir da extração do 
 
 import argparse
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 
 import geopandas as gpd
-from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString
+from shapely.geometry import LineString
 
-from src.width_analysis.geometry import load_polygon, clean_geometry, load_all_polygons
+from src.width_analysis.geometry import load_all_polygons
 from src.width_analysis.skeleton import extract_skeleton, simplify_skeleton
 from src.width_analysis.sampling import sample_centerline, compute_tangent, compute_normal
 from src.width_analysis.measurement import compute_local_width, WidthMeasurement
@@ -46,7 +46,7 @@ def analyze_polygon_width(
     window_distance: float = WINDOW_DISTANCE,
     output_gpkg_path: Optional[str] = None,
     output_csv_path: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> Dict[str, object]:
     """
     Executa o fluxo completo de cálculo de largura local para TODAS as feições de calçada do GeoPackage.
     """

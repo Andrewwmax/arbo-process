@@ -6,6 +6,7 @@ filtrando pixels vagos (NDVI < 0.3 e L_c >= 1.5m), descartando vegetação conso
 e gerando os centroides geográficos de cova.
 """
 
+import warnings
 import os
 from pathlib import Path
 from typing import Optional, Union
@@ -13,20 +14,27 @@ import numpy as np
 import geopandas as gpd
 import rasterio
 from rasterio.mask import mask as rasterio_mask
+from scipy.spatial import cKDTree
 from rasterio.transform import Affine
 from shapely.geometry import Polygon, Point
 
 from src.config import (
-    MAX_NDVI_THRESHOLD,
     MAX_INDEX_THRESHOLD,
+    MAX_NDVI_THRESHOLD,
     MIN_SIDEWALK_WIDTH,
+    IDEAL_SIDEWALK_WIDTH,
     DEFAULT_CRS,
-    get_output_dir,
+    DEFAULT_BAND_RED,
+    DEFAULT_BAND_NIR,
+    MAX_SEARCH_DISTANCE_M,
+    NDVI_DENSE_CANOPY_THRESHOLD,
 )
+from src.io.artifact_store import save_artifact_gdf
 from src.logs.the_logger import get_app_logger
 from src.indices.base import get_registered_index, IndexResult
 from src.indices.normalization import NormalizationMethod, normalize_index_array
 from src.indices.exporter import export_index_geotiff
+from src.validation.schema_validator import ensure_metric_crs, sanitize_geometries
 
 logger = get_app_logger()
 
@@ -36,8 +44,8 @@ def preprocess_and_normalize_spectral_raster(
     output_dir: Union[str, Path],
     municipio_slug: str,
     spectral_index: str = "NDVI",
-    red_band: int = 3,
-    nir_band: int = 4,
+    red_band: int = DEFAULT_BAND_RED,
+    nir_band: int = DEFAULT_BAND_NIR,
     normalization_method: str = "minmax",
     overwrite: bool = True,
 ) -> Path:
@@ -112,7 +120,14 @@ def preprocess_and_normalize_spectral_raster(
 def extract_sidewalk_width(geometry: Polygon) -> float:
     """
     Calcula uma estimativa da largura do segmento de calçada a partir da geometria (Polygon).
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "extract_sidewalk_width está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if not isinstance(geometry, Polygon):
         geometry = geometry.convex_hull
     
@@ -125,13 +140,10 @@ def extract_sidewalk_width(geometry: Polygon) -> float:
     return round(width, 2)
 
 
-from scipy.spatial import cKDTree
-
-
 def assign_local_width_from_analysis(
     centroids_gdf: gpd.GeoDataFrame,
     width_pts_gdf: gpd.GeoDataFrame,
-    max_search_distance: float = 5.0,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Atribui a largura local exata L_c a cada centroide candidato utilizando cKDTree sobre os pontos
@@ -174,11 +186,13 @@ def extract_vacant_centroids_from_raster_data(
     max_index_threshold: Optional[float] = None,
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
-    max_search_distance: float = 5.0,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame de Centroides.
     """
+    # effective_max (MAX_INDEX_THRESHOLD = 0.30): limiar radiométrico superior que define superfícies sem vegetação
+    # (pixels vagos compostos por solo exposto, pavimento ou calçada impermeabilizada)
     effective_max = (
         max_index_threshold
         if max_index_threshold is not None
@@ -186,7 +200,7 @@ def extract_vacant_centroids_from_raster_data(
     )
     logger.debug(f"Extraindo centroides de matriz de forma {ndvi_array.shape} com max_index < {effective_max}")
     
-    # Condição: índice vago (< effective_max) e válido (>= -1.0)
+    # Condição física: índice vago (< effective_max) e válido radiométricamente (>= -1.0)
     valid_mask = (ndvi_array < effective_max) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
     rows, cols = np.where(valid_mask)
     
@@ -209,7 +223,10 @@ def extract_vacant_centroids_from_raster_data(
         if sidewalk_gdf.crs != points_gdf.crs:
             sidewalk_gdf = sidewalk_gdf.to_crs(points_gdf.crs)
             
-        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[["geometry"]], how="inner", predicate="intersects")
+        cols_to_join = ["geometry"]
+        if "largura_calcada_m" in sidewalk_gdf.columns:
+            cols_to_join.append("largura_calcada_m")
+        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[cols_to_join], how="inner", predicate="intersects")
         joined_gdf = joined_gdf.drop(columns=["index_right"], errors="ignore")
     else:
         joined_gdf = points_gdf
@@ -220,11 +237,110 @@ def extract_vacant_centroids_from_raster_data(
             joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
         )
     elif "largura_calcada_m" not in joined_gdf.columns:
-        joined_gdf["largura_calcada_m"] = 2.5
+        logger.warning(
+            f"Coluna 'largura_calcada_m' ausente e medição de largura indisponível. "
+            f"Atribuindo fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
+        joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
 
+    num_total_candidates = len(joined_gdf)
+    # Filtro de acessibilidade (NBR 9050): descarta calçadas estreitas com largura < min_sidewalk_width (1.50m)
     filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    filtered_gdf.attrs["funil_pixels_vagos"] = len(points)
+    filtered_gdf.attrs["funil_sobre_calcada"] = num_total_candidates
+    filtered_gdf.attrs["funil_lc_min"] = len(filtered_gdf)
+    num_discarded = num_total_candidates - len(filtered_gdf)
+    if num_discarded > 0:
+        logger.info(
+            f"Descarte de centroides por largura de calçada < {min_sidewalk_width:.2f}m "
+            f"(ou sem medição próxima a <= {max_search_distance:.1f}m): "
+            f"{num_discarded} pontos descartados de {num_total_candidates}."
+        )
     logger.info(f"Centroides de pixels vagos extraídos: {len(filtered_gdf)} pontos candidatos.")
     return filtered_gdf
+
+
+def extract_vacant_centroids_optimized(
+    ndvi_array: np.ndarray,
+    transform: Affine,
+    crs: str,
+    sidewalk_gdf: gpd.GeoDataFrame,
+    max_ndvi: Optional[float] = None,
+    max_index_threshold: Optional[float] = None,
+    min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
+    width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
+) -> gpd.GeoDataFrame:
+    """
+    Converte uma matriz numpy de vegetação e sua transformação Affine em um GeoDataFrame
+    de Centroides de forma totalmente vetorizada (rasterio.transform.xy + gpd.points_from_xy),
+    eliminando o laço Python por pixel (M1).
+    """
+    effective_max = (
+        max_index_threshold
+        if max_index_threshold is not None
+        else (max_ndvi if max_ndvi is not None else MAX_INDEX_THRESHOLD)
+    )
+    logger.debug(f"Extraindo centroides vetorizados de matriz de forma {ndvi_array.shape} com max_index < {effective_max}")
+
+    # Condição: índice vago (< effective_max) e válido (>= -1.0)
+    valid_mask = (ndvi_array < effective_max) & (ndvi_array >= -1.0) & (~np.isnan(ndvi_array))
+    rows, cols = np.where(valid_mask)
+
+    if len(rows) == 0:
+        logger.warning("Nenhum pixel vago encontrado na matriz fornecida.")
+        return gpd.GeoDataFrame(columns=["ndvi", "largura_calcada_m", "geometry"], crs=crs)
+
+    # Vetorização pura: rasterio.transform.xy + gpd.points_from_xy
+    xs, ys = rasterio.transform.xy(transform, rows, cols, offset="center")
+    points_gdf = gpd.GeoDataFrame(
+        {"ndvi": ndvi_array[rows, cols].astype(float)},
+        geometry=gpd.points_from_xy(xs, ys),
+        crs=crs,
+    )
+
+    # Cruzamento com o vetor de calçadas para filtrar apenas pontos contidos nas calçadas
+    if sidewalk_gdf is not None and not sidewalk_gdf.empty:
+        if sidewalk_gdf.crs != points_gdf.crs:
+            sidewalk_gdf = sidewalk_gdf.to_crs(points_gdf.crs)
+
+        cols_to_join = ["geometry"]
+        if "largura_calcada_m" in sidewalk_gdf.columns:
+            cols_to_join.append("largura_calcada_m")
+        joined_gdf = gpd.sjoin(points_gdf, sidewalk_gdf[cols_to_join], how="inner", predicate="intersects")
+        joined_gdf = joined_gdf.drop(columns=["index_right"], errors="ignore")
+    else:
+        joined_gdf = points_gdf
+
+    # Se pontos de medição do width_analysis forem fornecidos, atribui a largura local exata L_c
+    if width_pts_gdf is not None and not width_pts_gdf.empty:
+        joined_gdf = assign_local_width_from_analysis(
+            joined_gdf, width_pts_gdf, max_search_distance=max_search_distance
+        )
+    elif "largura_calcada_m" not in joined_gdf.columns:
+        logger.warning(
+            f"Coluna 'largura_calcada_m' ausente e medição de largura indisponível. "
+            f"Atribuindo fallback IDEAL_SIDEWALK_WIDTH ({IDEAL_SIDEWALK_WIDTH}m)."
+        )
+        joined_gdf["largura_calcada_m"] = IDEAL_SIDEWALK_WIDTH
+
+    num_total_candidates = len(joined_gdf)
+    filtered_gdf = joined_gdf[joined_gdf["largura_calcada_m"] >= min_sidewalk_width].copy()
+    filtered_gdf.attrs["funil_pixels_vagos"] = len(rows)
+    filtered_gdf.attrs["funil_sobre_calcada"] = num_total_candidates
+    filtered_gdf.attrs["funil_lc_min"] = len(filtered_gdf)
+    num_discarded = num_total_candidates - len(filtered_gdf)
+    if num_discarded > 0:
+        logger.info(
+            f"Descarte de centroides por largura de calçada < {min_sidewalk_width:.2f}m "
+            f"(ou sem medição próxima a <= {max_search_distance:.1f}m): "
+            f"{num_discarded} pontos descartados de {num_total_candidates}."
+        )
+    logger.info(f"Centroides de pixels vagos extraídos (otimizado): {len(filtered_gdf)} pontos candidatos.")
+    return filtered_gdf
+
+
+extract_vacant_centroids_from_raster_data_optimized = extract_vacant_centroids_optimized
 
 
 def process_ndvi_tif_file(
@@ -235,9 +351,9 @@ def process_ndvi_tif_file(
     min_sidewalk_width: float = MIN_SIDEWALK_WIDTH,
     width_pts_gdf: Optional[gpd.GeoDataFrame] = None,
     spectral_index: str = "NDVI",
-    red_band: int = 3,
-    nir_band: int = 4,
-    max_search_distance: float = 5.0,
+    red_band: int = DEFAULT_BAND_RED,
+    nir_band: int = DEFAULT_BAND_NIR,
+    max_search_distance: float = MAX_SEARCH_DISTANCE_M,
 ) -> gpd.GeoDataFrame:
     """
     Lê um arquivo GeoTIFF de vegetação (.tif) via Rasterio e extrai os centroides de pixels vagos.
@@ -267,21 +383,11 @@ def process_ndvi_tif_file(
         is_multispectral = dataset.count >= max(red_band, nir_band)
 
         if sidewalk_gdf is not None and not sidewalk_gdf.empty:
-            sidewalk_proj = sidewalk_gdf.to_crs(raster_crs)
-            geoms = [geom for geom in sidewalk_proj.geometry if geom.is_valid]
-            
-            try:
-                masked_data, masked_transform = rasterio_mask(dataset, geoms, crop=True, nodata=np.nan)
-                if is_multispectral:
-                    red = masked_data[red_band - 1]
-                    nir = masked_data[nir_band - 1]
-                    calc_idx = get_registered_index(idx_name)
-                    veg_array = calc_idx.compute(nir=nir, red=red)
-                else:
-                    veg_array = masked_data[0]
-                transform = masked_transform
-            except Exception as e:
-                logger.warning(f"Falha no recorte mascarado do raster ({e}). Processando matriz completa.")
+            sidewalk_proj = ensure_metric_crs(sanitize_geometries(sidewalk_gdf), raster_crs)
+            geoms = [geom for geom in sidewalk_proj.geometry if geom is not None and not geom.is_empty]
+
+            if not geoms:
+                logger.warning("Nenhuma geometria válida de calçada encontrada após sanitização. Processando matriz completa.")
                 if is_multispectral:
                     red = dataset.read(red_band)
                     nir = dataset.read(nir_band)
@@ -290,6 +396,39 @@ def process_ndvi_tif_file(
                 else:
                     veg_array = dataset.read(1)
                 transform = dataset.transform
+            else:
+                try:
+                    effective_nodata = dataset.nodata
+                    if effective_nodata is None or (isinstance(effective_nodata, float) and np.isnan(effective_nodata)):
+                        if np.issubdtype(dataset.dtypes[0], np.floating):
+                            effective_nodata = np.nan
+                        else:
+                            effective_nodata = 0
+
+                    masked_data, masked_transform = rasterio_mask(
+                        dataset, geoms, crop=True, nodata=effective_nodata
+                    )
+                    if is_multispectral:
+                        red = masked_data[red_band - 1]
+                        nir = masked_data[nir_band - 1]
+                        calc_idx = get_registered_index(idx_name)
+                        veg_array = calc_idx.compute(nir=nir, red=red)
+                    else:
+                        veg_array = masked_data[0]
+                    transform = masked_transform
+                except Exception as e:
+                    logger.warning(
+                        f"Falha no recorte mascarado do raster via calçadas ({type(e).__name__}: {e}). "
+                        f"Ativando fallback de processamento sobre a matriz completa com subsequente interseção espacial."
+                    )
+                    if is_multispectral:
+                        red = dataset.read(red_band)
+                        nir = dataset.read(nir_band)
+                        calc_idx = get_registered_index(idx_name)
+                        veg_array = calc_idx.compute(nir=nir, red=red)
+                    else:
+                        veg_array = dataset.read(1)
+                    transform = dataset.transform
         else:
             if is_multispectral:
                 red = dataset.read(red_band)
@@ -300,7 +439,7 @@ def process_ndvi_tif_file(
                 veg_array = dataset.read(1)
             transform = dataset.transform
             
-        centroids_gdf = extract_vacant_centroids_from_raster_data(
+        centroids_gdf = extract_vacant_centroids_optimized(
             ndvi_array=veg_array,
             transform=transform,
             crs=raster_crs,
@@ -410,7 +549,14 @@ def filter_vacant_centroids(
 ) -> gpd.GeoDataFrame:
     """
     Filtra centroides de cova candidatos atendendo aos critérios de índice de vegetação e largura de calçada.
+
+    DEPRECIADO: sem uso no pipeline principal (apenas testes). Será removido em versão futura.
     """
+    warnings.warn(
+        "filter_vacant_centroids está DEPRECIADO e será removido em versão futura.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     effective_max = (
         max_index_threshold
         if max_index_threshold is not None
@@ -428,17 +574,20 @@ def filter_vacant_centroids(
 def save_candidate_centroids_artifact(
     gdf: gpd.GeoDataFrame,
     municipio_slug: str,
-    output_dir: str = None,
+    output_dir: Optional[str] = None,
     spectral_index: str = "NDVI",
 ) -> str:
     """
-    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 2/3.
+    Salva o artefato físico GeoPackage (.gpkg) para a Etapa 2 via ArtifactStore.
     """
-    idx_suffix = f"_{spectral_index.lower()}" if spectral_index else ""
-    target_dir = Path(output_dir) if output_dir else get_output_dir("01_Pixels_Vagos")
-    output_path = target_dir / f"pixels_vagos_{municipio_slug}{idx_suffix}.gpkg"
-    gdf.to_file(output_path, driver="GPKG", layer="centroides_vagos")
-    logger.info(f"Artefato físico salvo: {output_path}")
+    output_path = save_artifact_gdf(
+        gdf=gdf,
+        stage="vagos",
+        municipio_slug=municipio_slug,
+        layer_name="centroides_vagos",
+        spectral_index=spectral_index,
+        base_dir=output_dir,
+    )
     return str(output_path)
 
 
@@ -473,6 +622,8 @@ def crop_raster_by_polygon(
         shutil.copy2(raster_path, output_path)
         return output_path
 
+    gdf = sanitize_geometries(gdf)
+
     with rasterio.open(raster_path) as src:
         # Reprojeta para o CRS do raster se necessário
         if gdf.crs is not None and src.crs is not None and gdf.crs != src.crs:
@@ -480,7 +631,7 @@ def crop_raster_by_polygon(
 
         shapes = [geom for geom in gdf.geometry if geom is not None and not geom.is_empty]
         if not shapes:
-            logger.warning(f"[crop_raster_by_polygon] Nenhuma geometria válida em {polygon_path}.")
+            logger.warning(f"[crop_raster_by_polygon] Nenhuma geometria válida em {polygon_path}. Copiando sem recorte.")
             import shutil
             output_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(raster_path, output_path)
@@ -493,13 +644,23 @@ def crop_raster_by_polygon(
             else:
                 effective_nodata = 0
 
-        out_image, out_transform = rasterio_mask(
-            src,
-            shapes,
-            crop=crop,
-            nodata=effective_nodata,
-            all_touched=all_touched,
-        )
+        try:
+            out_image, out_transform = rasterio_mask(
+                src,
+                shapes,
+                crop=crop,
+                nodata=effective_nodata,
+                all_touched=all_touched,
+            )
+        except Exception as e:
+            logger.warning(
+                f"[crop_raster_by_polygon] Falha no mascaramento do raster ({type(e).__name__}: {e}). "
+                f"Copiando raster original sem recorte como fallback."
+            )
+            import shutil
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(raster_path, output_path)
+            return output_path
 
         out_profile = src.profile.copy()
         out_profile.update({
@@ -558,8 +719,8 @@ def compute_radiometric_statistics_from_raster(
         }
 
     veg_mean = float(valid.mean())
-    denso_pct = float((valid >= 0.50).sum() / len(valid) * 100.0)
-    vagos_pct = float((valid < 0.30).sum() / len(valid) * 100.0)
+    denso_pct = float((valid >= NDVI_DENSE_CANOPY_THRESHOLD).sum() / len(valid) * 100.0)
+    vagos_pct = float((valid < MAX_NDVI_THRESHOLD).sum() / len(valid) * 100.0)
 
     prio_mean = float("nan")
     if priority_raster_path and Path(priority_raster_path).exists():
