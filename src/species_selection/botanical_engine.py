@@ -31,6 +31,7 @@ from src.config import (
     IDEAL_SIDEWALK_WIDTH,
 )
 from src.logs.the_logger import get_app_logger
+from src.columns import BOTANICAL_RULE_REQUIRED_COLUMNS
 
 logger = get_app_logger()
 
@@ -129,9 +130,46 @@ def parse_pruning_tolerance(val: object) -> float:
 
 
 
+def filter_null_rule_attributes(df_species: pd.DataFrame) -> pd.DataFrame:
+    """
+    Descarta linearmente espécies com valores nulos (NaN, None ou strings sentinelas vazias)
+    nos atributos utilizados pelas regras de associação silvicultural e de infraestrutura urbana.
+
+    Otimizado de forma totalmente vetorizada (tempo linear O(N)) sem iteração por linha.
+    """
+    if df_species is None or df_species.empty:
+        return df_species
+
+    cols_to_check = [c for c in BOTANICAL_RULE_REQUIRED_COLUMNS if c in df_species.columns]
+    if not cols_to_check:
+        return df_species
+
+    sub = df_species[cols_to_check]
+    is_na = sub.isna()
+    obj_cols = sub.select_dtypes(include=["object", "string"]).columns
+    if len(obj_cols) > 0:
+        str_sentinels = sub[obj_cols].apply(
+            lambda s: s.astype(str).str.strip().str.lower().isin(["", "nan", "none", "null"])
+        )
+        is_bad = is_na.copy()
+        is_bad[obj_cols] = is_na[obj_cols] | str_sentinels
+        valid_mask = ~is_bad.any(axis=1)
+    else:
+        valid_mask = ~is_na.any(axis=1)
+
+    discarded = int((~valid_mask).sum())
+    if discarded > 0:
+        logger.info(
+            f"Filtro de integridade botânica: {discarded} espécie(s) descartada(s) por valores nulos em atributos de regras."
+        )
+
+    return df_species.loc[valid_mask].copy()
+
+
 def classify_compliant_species_for_site(
     df_species: pd.DataFrame,
     site_params: Dict[str, object],
+    filter_nulls: bool = True,
 ) -> pd.DataFrame:
     """
     Classificador multicritério botânico que avalia integralmente as 8 regras
@@ -147,6 +185,11 @@ def classify_compliant_species_for_site(
     """
     if df_species.empty:
         return df_species
+
+    if filter_nulls:
+        df_species = filter_null_rule_attributes(df_species)
+        if df_species.empty:
+            return df_species
 
     largura_val = site_params.get("largura_calcada_m")
     if largura_val is None or (isinstance(largura_val, float) and np.isnan(largura_val)):
@@ -353,6 +396,13 @@ def select_best_species_for_centroids(
     """
     result_gdf = centroids_gdf.copy()
 
+    # Filtra linearmente espécies com atributos de regras nulos uma única vez (upfront O(N))
+    clean_species_df = (
+        filter_null_rule_attributes(species_df)
+        if species_df is not None and not species_df.empty
+        else species_df
+    )
+
     if "cova_id" not in result_gdf.columns:
         result_gdf["cova_id"] = range(1, len(result_gdf) + 1)
 
@@ -413,7 +463,9 @@ def select_best_species_for_centroids(
                 "bueiro_proximo": bueiro,
                 "largura_calcada_m": calcada_w,
             }
-            apt_df = classify_compliant_species_for_site(species_df, site_params)
+            apt_df = classify_compliant_species_for_site(
+                clean_species_df, site_params, filter_nulls=False
+            )
             ranked_df = rank_species(apt_df)
 
             qtd_aptas = len(ranked_df)
