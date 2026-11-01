@@ -126,6 +126,22 @@ def calculate_funnel_statistics(
         "observacao": "Covas viáveis que receberam recomendação de espécie nativa",
     })
 
+    # Covas aptas com espécie em análise (quando ME_p > 0 mas qtd_especies_aptas == 0)
+    if final_gdf is not None and "qtd_especies_aptas" in final_gdf.columns and "me_p" in final_gdf.columns:
+        em_analise = int(((final_gdf["me_p"] > 0) & (final_gdf["qtd_especies_aptas"] == 0)).sum())
+    else:
+        em_analise = max(0, aptas_total - com_especies)
+
+    records.append({
+        "etapa": "covas_especie_em_analise",
+        "categoria": "selecao_botanica",
+        "quantidade": em_analise,
+        "pct_total_pixels": round(em_analise / total_pixels * 100.0, 2) if total_pixels > 0 else 0.0,
+        "pct_covas_dbscan": round(em_analise / total_covas * 100.0, 2) if total_covas > 0 else 0.0,
+        "bloqueio_exclusivo": 0,
+        "observacao": "Covas viáveis sem espécie compatível com restrições locais (em análise)",
+    })
+
     return pd.DataFrame(records)
 
 
@@ -166,7 +182,8 @@ def export_funil_descarte(
         f"DBSCAN {etapas_dict.get('covas_consolidadas_dbscan', 0)} "
         f"→ bloqueados: {bloqueios_str} "
         f"→ aptos {etapas_dict.get('covas_aptas_finais', 0)} "
-        f"→ com espécie apta {etapas_dict.get('covas_com_especies_aptas', 0)}"
+        f"→ com espécie apta {etapas_dict.get('covas_com_especies_aptas', 0)} "
+        f"→ espécie em análise {etapas_dict.get('covas_especie_em_analise', 0)}"
     )
 
     return csv_path

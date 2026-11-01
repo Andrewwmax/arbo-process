@@ -350,5 +350,63 @@ def test_export_species_selection_map(tmp_path):
     assert out_png.with_suffix(".svg").exists()
 
 
+def test_export_species_selection_map_with_analysis_species(tmp_path):
+    """Valida renderização de prancha cartográfica contendo covas com Espécie em análise."""
+    from src.visualization.map_exporter import export_species_selection_map
+    from src.visualization.map_styles import (
+        SPECIES_ANALYSIS_COLOR,
+        SPECIES_ANALYSIS_EDGECOLOR,
+        SPECIES_ANALYSIS_ALPHA,
+        SPECIES_ANALYSIS_LABEL,
+    )
+    from src.columns import LABEL_ESPECIE_EM_ANALISE
+
+    assert SPECIES_ANALYSIS_COLOR == "#CFD8DC"
+    assert SPECIES_ANALYSIS_EDGECOLOR == "#90A4AE"
+    assert SPECIES_ANALYSIS_ALPHA == 0.35
+    assert SPECIES_ANALYSIS_LABEL == "Espécie em análise"
+
+    especies_gpkg = tmp_path / "especies_com_analise_teste.gpkg"
+    out_png = tmp_path / "teste_etapa5_com_analise.png"
+
+    # 4 espécies no Top e 3 covas em análise
+    names = ["Espécie A", "Espécie B", "Espécie C", LABEL_ESPECIE_EM_ANALISE, LABEL_ESPECIE_EM_ANALISE]
+    pts = [Point(365000 + i * 20, 7920000 + i * 20) for i in range(len(names))]
+
+    gdf = gpd.GeoDataFrame(
+        {
+            "cova_id": list(range(1, 6)),
+            "me_p": [80.0, 75.0, 70.0, 60.0, 50.0],
+            "especie_recomendada": names,
+            "nome_popular": names,
+            "nome_cientifico": names,
+            "porte_recomendado": ["Médio", "Pequeno", "Médio", "Em análise", "Em análise"],
+            "qtd_especies_aptas": [3, 2, 1, 0, 0],
+            "lista_especies_aptas": names,
+            "especie_opcao_1": names,
+            "especie_opcao_2": [None] * 5,
+            "especie_opcao_3": [None] * 5,
+            "especie_opcao_4": [None] * 5,
+            "especie_opcao_5": [None] * 5,
+        },
+        geometry=pts,
+        crs="EPSG:31984",
+    )
+    gdf.to_file(especies_gpkg, driver="GPKG", layer="covas_especies_recomendadas")
+
+    res = export_species_selection_map(
+        especies_gpkg_path=especies_gpkg,
+        output_png_path=out_png,
+        title="Etapa 5: Espécies e Análise — TESTE",
+        municipio_slug="teste_analise",
+    )
+
+    assert Path(res).exists()
+    assert Path(res).stat().st_size > 0
+    assert out_png.with_suffix(".pdf").exists()
+    assert out_png.with_suffix(".svg").exists()
+
+
+
 
 

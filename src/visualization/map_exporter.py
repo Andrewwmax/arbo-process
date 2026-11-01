@@ -39,7 +39,12 @@ from src.visualization.map_styles import (
     ZORDER,
     SPECIES_TOP5_COLORS,
     SPECIES_OTHER_COLOR,
+    SPECIES_ANALYSIS_COLOR,
+    SPECIES_ANALYSIS_EDGECOLOR,
+    SPECIES_ANALYSIS_ALPHA,
+    SPECIES_ANALYSIS_LABEL,
 )
+from src.columns import LABEL_ESPECIE_EM_ANALISE
 from src.visualization.carto_elements import (
     adicionar_neatline,
     formatar_eixos_geograficos,
@@ -976,8 +981,16 @@ def export_species_selection_map(
     if valid_points.empty:
         valid_points = gdf.copy()
 
-    # Contagem de recorrência e extração do Top 5
-    counts = valid_points[sp_col].value_counts()
+    # Segregação: espécies botânicas recomendadas vs. covas viáveis em análise
+    is_em_analise = (
+        valid_points[sp_col].astype(str).str.strip().str.lower()
+        == LABEL_ESPECIE_EM_ANALISE.lower()
+    )
+    analysis_points = valid_points[is_em_analise].copy()
+    botanical_points = valid_points[~is_em_analise].copy()
+
+    # Contagem de recorrência e extração do Top 5 estritamente entre as espécies botânicas
+    counts = botanical_points[sp_col].value_counts() if not botanical_points.empty else pd.Series(dtype=int)
     top5_species = list(counts.head(5).index)
 
     def assign_category(val: object) -> str:
@@ -985,7 +998,10 @@ def export_species_selection_map(
             return str(val)
         return "Outras espécies nativas recomendadas"
 
-    valid_points["categoria_plot"] = valid_points[sp_col].apply(assign_category)
+    if not botanical_points.empty:
+        botanical_points["categoria_plot"] = botanical_points[sp_col].apply(assign_category)
+    else:
+        botanical_points["categoria_plot"] = pd.Series(dtype=str)
 
     # Mapeamento determinístico de cores
     species_color_map = {}
@@ -995,9 +1011,35 @@ def export_species_selection_map(
 
     legend_handles = []
 
-    # 4. Plotagem dos pontos e construção da legenda (z=6)
+    # 4. Plotagem dos pontos e construção da legenda
+    # 4.1 Covas com Espécie em Análise (z=5, cinza claro quase transparente)
+    if not analysis_points.empty:
+        analysis_points.plot(
+            ax=ax,
+            color=SPECIES_ANALYSIS_COLOR,
+            edgecolor=SPECIES_ANALYSIS_EDGECOLOR,
+            linewidth=0.5,
+            markersize=VECTOR_STYLES["vacant_centroid"]["markersize"] + 4,
+            alpha=SPECIES_ANALYSIS_ALPHA,
+            zorder=5,
+        )
+        legend_handles.append(
+            plt.Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=SPECIES_ANALYSIS_COLOR,
+                markeredgecolor=SPECIES_ANALYSIS_EDGECOLOR,
+                markersize=7.5,
+                alpha=0.6,
+                label=f"{SPECIES_ANALYSIS_LABEL} (n={len(analysis_points)})",
+            )
+        )
+
+    # 4.2 Top 5 de Espécies Botânicas (z=6)
     for sp in top5_species:
-        subset = valid_points[valid_points["categoria_plot"] == sp]
+        subset = botanical_points[botanical_points["categoria_plot"] == sp]
         if not subset.empty:
             color = species_color_map[sp]
             subset.plot(
@@ -1023,9 +1065,14 @@ def export_species_selection_map(
                 )
             )
 
-    others_subset = valid_points[
-        valid_points["categoria_plot"] == "Outras espécies nativas recomendadas"
-    ]
+    # 4.3 Demais espécies botânicas nativas (z=6)
+    others_subset = (
+        botanical_points[
+            botanical_points["categoria_plot"] == "Outras espécies nativas recomendadas"
+        ]
+        if not botanical_points.empty
+        else pd.DataFrame()
+    )
     if not others_subset.empty:
         others_subset.plot(
             ax=ax,

@@ -339,5 +339,123 @@ def test_c3_wiring_pipe_drainage_rules_triggered_on_viable_centroids():
     assert "Grande Superficial Caduca" not in res2.iloc[0]["lista_especies_aptas"]
 
 
+def test_filter_null_rule_attributes_discards_only_rule_nulls():
+    """Valida que apenas nulos nas colunas de regras são descartados, preservando colunas secundárias."""
+    from src.species_selection.botanical_engine import filter_null_rule_attributes
+
+    df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Espécie Perfeita", "Espécie Altura Nula", "Espécie Raiz Nula", "Espécie Secundária Nula"],
+        "identificacao_nome_popular": ["Perfeita", "Sem Altura", "Sem Raiz", "Com Secundária Nula"],
+        "dimensoes_altura_maxima_comum_m": [5.0, None, 4.0, 6.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante", "Pivotante", None, "Pivotante"],
+        "morfologia_formato_da_copa": ["Colunar", "Colunar", "Colunar", "Colunar"],
+        "dimensoes_dap_maximo_diametro_cm": [30.0, 30.0, 30.0, 30.0],
+        "seguranca_presenca_de_espinhos_aculeos": [False, False, False, False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa", "Baixa", "Baixa", "Baixa"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia", "Perenifolia", "Perenifolia", "Perenifolia"],
+        # Coluna secundária não usada para regras (não deve causar descarte)
+        "fenologia_periodo_floracao_norte": ["março", "abril", "maio", None],
+    })
+
+    res = filter_null_rule_attributes(df)
+    assert len(res) == 2
+    assert list(res["identificacao_especie_cientifico"]) == ["Espécie Perfeita", "Espécie Secundária Nula"]
+
+
+def test_select_best_species_for_centroids_prohibits_null_rule_species():
+    """Valida que select_best_species_for_centroids filtra previamente espécies com nulos em regras."""
+    from src.species_selection.botanical_engine import select_best_species_for_centroids
+    from shapely.geometry import Point
+    import geopandas as gpd
+
+    species_df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Espécie Valida", "Espécie Corrompida", "Espécie Sentinela Nula"],
+        "identificacao_nome_popular": ["Valida", "Corrompida", "Sentinela"],
+        "dimensoes_altura_maxima_comum_m": [4.5, np.nan, 5.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante", "Pivotante", "nan"],
+        "morfologia_formato_da_copa": ["Colunar", "Colunar", "Colunar"],
+        "dimensoes_dap_maximo_diametro_cm": [25.0, 25.0, 25.0],
+        "seguranca_presenca_de_espinhos_aculeos": [False, False, False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa", "Baixa", "Baixa"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia", "Perenifolia", "Perenifolia"],
+        "ecologia_local_atracao_de_fauna": ["Passaros", "Passaros", "Passaros"],
+        "manejo_urbano_ritmo_de_crescimento": ["Rapido", "Rapido", "Rapido"],
+        "estetica_valor_ornamental": ["Alto", "Alto", "Alto"],
+        "manejo_urbano_residuos_frutos_sujeira": ["Leve", "Leve", "Leve"],
+    })
+
+    centroids = gpd.GeoDataFrame({
+        "me_p": [80.0],
+        "largura_calcada_m": [2.5],
+        "colisao_fiacao": [1],
+        "colisao_tubulacao": [1],
+        "colisao_bueiro": [1],
+        "d_re": [10.0],
+        "d_tubulacao": [10.0],
+        "d_bueiro": [10.0],
+    }, geometry=[Point(0, 0)], crs="EPSG:31984")
+
+    res = select_best_species_for_centroids(centroids, species_df)
+    assert res.iloc[0]["qtd_especies_aptas"] == 1
+    assert res.iloc[0]["especie_recomendada"] == "Valida"
+    assert "Corrompida" not in res.iloc[0]["lista_especies_aptas"]
+    assert "Sentinela" not in res.iloc[0]["lista_especies_aptas"]
+
+
+def test_select_best_species_assigns_analysis_label_when_no_rules_match():
+    """Valida que cova viável (me_p > 0) sem espécies compatíveis recebe 'Espécie em análise'."""
+    from src.species_selection.botanical_engine import select_best_species_for_centroids
+    from src.columns import LABEL_ESPECIE_EM_ANALISE, LABEL_PORTE_EM_ANALISE
+    from shapely.geometry import Point
+    import geopandas as gpd
+
+    # Base com apenas 1 espécie de grande porte (15m)
+    species_df = pd.DataFrame({
+        "identificacao_especie_cientifico": ["Arvore Gigante"],
+        "identificacao_nome_popular": ["Gigante"],
+        "dimensoes_altura_maxima_comum_m": [15.0],
+        "infraestrutura_tipo_de_raiz": ["Pivotante"],
+        "morfologia_formato_da_copa": ["Colunar"],
+        "dimensoes_dap_maximo_diametro_cm": [50.0],
+        "seguranca_presenca_de_espinhos_aculeos": [False],
+        "seguranca_alergenicidade_toxicidade": ["Baixa"],
+        "morfologia_tipo_de_folhagem": ["Perenifolia"],
+    })
+
+    # Cova 0: viável (me_p = 70.0), mas sob fiação ativa (d_re = 1.0m <= 3.0m)
+    # Como a única espécie tem 15m (> 5m), nenhuma espécie será aprovada.
+    # Cova 1: inviável (me_p = 0.0)
+    centroids = gpd.GeoDataFrame({
+        "me_p": [70.0, 0.0],
+        "largura_calcada_m": [2.5, 2.5],
+        "colisao_fiacao": [1, 0],
+        "colisao_tubulacao": [1, 1],
+        "colisao_bueiro": [1, 1],
+        "d_re": [1.0, 10.0],
+        "d_tubulacao": [10.0, 10.0],
+        "d_bueiro": [10.0, 10.0],
+    }, geometry=[Point(0, 0), Point(10, 10)], crs="EPSG:31984")
+
+    res = select_best_species_for_centroids(centroids, species_df)
+
+    # Cova 0: viável em análise
+    cova_analise = res.iloc[0]
+    assert cova_analise["qtd_especies_aptas"] == 0
+    assert cova_analise["especie_recomendada"] == LABEL_ESPECIE_EM_ANALISE
+    assert cova_analise["nome_popular"] == LABEL_ESPECIE_EM_ANALISE
+    assert cova_analise["nome_cientifico"] == LABEL_ESPECIE_EM_ANALISE
+    assert cova_analise["especie_ideal"] == LABEL_ESPECIE_EM_ANALISE
+    assert cova_analise["porte_recomendado"] == LABEL_PORTE_EM_ANALISE
+    assert cova_analise["lista_especies_aptas"] == LABEL_ESPECIE_EM_ANALISE
+
+    # Cova 1: inviável
+    cova_inviavel = res.iloc[1]
+    assert cova_inviavel["qtd_especies_aptas"] == 0
+    assert cova_inviavel["especie_recomendada"] is None
+    assert cova_inviavel["nome_popular"] is None
+
+
+
+
 
 

@@ -66,6 +66,22 @@ def test_calculate_funnel_statistics_computes_exact_counts_and_exclusions():
     # Com espécies aptas: 2
     assert funnel_dict["covas_com_especies_aptas"] == 2
 
+    # Covas aptas com espécie em análise (2 - 2 = 0)
+    assert funnel_dict["covas_especie_em_analise"] == 0
+
+    # Cenário com cova viável sem espécie compatível
+    final_gdf_com_analise = evaluated_gdf.copy()
+    final_gdf_com_analise["qtd_especies_aptas"] = [2, 0, 0, 0, 0]
+    df_funnel_analise = calculate_funnel_statistics(
+        evaluated_gdf=evaluated_gdf,
+        final_gdf=final_gdf_com_analise,
+        initial_counts=initial_counts,
+    )
+    funnel_dict_analise = dict(zip(df_funnel_analise["etapa"], df_funnel_analise["quantidade"]))
+    assert funnel_dict_analise["covas_aptas_finais"] == 2
+    assert funnel_dict_analise["covas_com_especies_aptas"] == 1
+    assert funnel_dict_analise["covas_especie_em_analise"] == 1
+
 
 def test_export_funil_descarte_creates_csv(tmp_path):
     """Valida exportação física do arquivo funil_<slug>.csv."""

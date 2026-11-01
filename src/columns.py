@@ -69,6 +69,10 @@ COL_ESPECIE_IDEAL: str = "especie_ideal"
 COL_ESPECIE_SEGUNDA_OPCAO: str = "especie_segunda_opcao"
 COL_SCORE_RANKING_ESPECIE: str = "score_ranking_especie"
 
+# Rótulos Canônicos para Covas Aptas sem Espécie Compatível Imediata
+LABEL_ESPECIE_EM_ANALISE: str = "Espécie em análise"
+LABEL_PORTE_EM_ANALISE: str = "Em análise"
+
 # =============================================================================
 # 6. Atributos da Base Silvicultural (df_species)
 # =============================================================================
@@ -89,6 +93,20 @@ COL_SP_RITMO_CRESCIMENTO: str = "manejo_urbano_ritmo_de_crescimento"
 COL_SP_VALOR_ORNAMENTAL: str = "estetica_valor_ornamental"
 COL_SP_RESIDUOS_FRUTOS: str = "manejo_urbano_residuos_frutos_sujeira"
 COL_SP_SCORE_RANKING: str = "score_ranking"
+
+# Colunas silviculturais utilizadas para aplicação das regras botânicas de seleção
+# Linhas com valores nulos nestes atributos são proibidas de seleção
+BOTANICAL_RULE_REQUIRED_COLUMNS: tuple[str, ...] = (
+    COL_SP_NOME_CIENTIFICO,
+    COL_SP_NOME_POPULAR,
+    COL_SP_ALTURA_MAX,
+    COL_SP_TIPO_RAIZ,
+    COL_SP_FORMATO_COPA,
+    COL_SP_DAP_MAX,
+    COL_SP_ESPINHOS,
+    COL_SP_TOXICIDADE,
+    COL_SP_TIPO_FOLHAGEM,
+)
 
 # =============================================================================
 # 7. Contratos de Entrada e Saída por Estágio
