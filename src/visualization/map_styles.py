@@ -70,6 +70,12 @@ SPECIES_TOP5_COLORS: List[str] = [
 ]
 SPECIES_OTHER_COLOR: str = "#78909C"  # Cinza-ardósia neutro para demais espécies recomendadas
 
+# Configuração Visual para Covas Aptas com Espécie em Análise (Etapa 5)
+SPECIES_ANALYSIS_COLOR: str = "#CFD8DC"       # Cinza claro suave (Material Blue Grey 100)
+SPECIES_ANALYSIS_EDGECOLOR: str = "#90A4AE"   # Contorno suave (Material Blue Grey 300)
+SPECIES_ANALYSIS_ALPHA: float = 0.35          # Quase transparente, revelando a calçada
+SPECIES_ANALYSIS_LABEL: str = "Espécie em análise"
+
 # Paleta Canônica Fixa de Infraestrutura e Restrições (Etapa 4)
 INFRASTRUCTURE_COLORS: Dict[str, str] = {
     "poste": "#333333",

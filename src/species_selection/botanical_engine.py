@@ -31,7 +31,11 @@ from src.config import (
     IDEAL_SIDEWALK_WIDTH,
 )
 from src.logs.the_logger import get_app_logger
-from src.columns import BOTANICAL_RULE_REQUIRED_COLUMNS
+from src.columns import (
+    BOTANICAL_RULE_REQUIRED_COLUMNS,
+    LABEL_ESPECIE_EM_ANALISE,
+    LABEL_PORTE_EM_ANALISE,
+)
 
 logger = get_app_logger()
 
@@ -499,11 +503,11 @@ def select_best_species_for_centroids(
             else:
                 cache[cache_key] = {
                     "qtd": 0,
-                    "lista": "",
-                    "opcoes": [None] * 5,
-                    "recomendada": None,
-                    "cientifico": None,
-                    "porte": None,
+                    "lista": LABEL_ESPECIE_EM_ANALISE,
+                    "opcoes": [LABEL_ESPECIE_EM_ANALISE, None, None, None, None],
+                    "recomendada": LABEL_ESPECIE_EM_ANALISE,
+                    "cientifico": LABEL_ESPECIE_EM_ANALISE,
+                    "porte": LABEL_PORTE_EM_ANALISE,
                     "score": 0,
                     "segunda": None,
                 }

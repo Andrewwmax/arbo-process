@@ -69,6 +69,10 @@ COL_ESPECIE_IDEAL: str = "especie_ideal"
 COL_ESPECIE_SEGUNDA_OPCAO: str = "especie_segunda_opcao"
 COL_SCORE_RANKING_ESPECIE: str = "score_ranking_especie"
 
+# Rótulos Canônicos para Covas Aptas sem Espécie Compatível Imediata
+LABEL_ESPECIE_EM_ANALISE: str = "Espécie em análise"
+LABEL_PORTE_EM_ANALISE: str = "Em análise"
+
 # =============================================================================
 # 6. Atributos da Base Silvicultural (df_species)
 # =============================================================================
