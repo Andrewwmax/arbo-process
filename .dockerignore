@@ -1,0 +1,15 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache
+.ruff_cache
+.coverage
+.coverage.*
+htmlcov/
+inputs/*
+!inputs/.gitkeep
+output/*
+!output/.gitkeep
